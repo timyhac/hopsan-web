@@ -116,6 +116,28 @@ for (const [ type, file, w, h ] of [ [ 'Subsystem', 'subsystem.svg', 90, 60 ], [
 components.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 writeFileSync(join(libOut, 'appearance.json'), JSON.stringify(components));
 
+// ---- Units: Hopsan's quantity/unit table (hopsan-default-configuration.xml). SI = display·scale + offset ----
+{
+  const cfg = readFileSync(join(hs, 'hopsan-default-configuration.xml'), 'utf8');
+  // Scales are small arithmetic expressions such as "1/60*1e-3" or "2*pi"
+  const evaluate = expr => {
+    if (!expr) return 0;
+    if (!/^[\d.eE+\-*/()^ pi]+$/.test(expr)) throw new Error(`Unexpected unit expression: ${expr}`);
+    return Function(`"use strict"; const pi = Math.PI; return (${expr.replaceAll('^', '**')});`)();   // ^ is power
+  };
+  const units = {};
+  for (const q of cfg.matchAll(/<quantity\b([^>]*)>([\s\S]*?)<\/quantity>|<quantity\b([^>]*)\/>/g)) {
+    const qa = attrs(q[1] || q[3]);
+    const entry = { base: qa.baseunit, units: { [qa.baseunit]: { scale: 1, offset: 0 } } };
+    for (const u of (q[2] || '').matchAll(/<unit\b([^>]*)\/>/g)) {
+      const ua = attrs(u[1]);
+      entry.units[ua.name] = { scale: evaluate(ua.scale), offset: evaluate(ua.offset) };
+    }
+    units[qa.name] = entry;
+  }
+  writeFileSync(join(libOut, 'units.json'), JSON.stringify(units));
+}
+
 // ---- Licences of everything redistributed in web/ (wasm binary, icons, help, example models) ----
 const licOut = join(root, 'web', 'licenses');
 rmSync(licOut, { recursive: true, force: true });

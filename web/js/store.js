@@ -4,6 +4,7 @@
 //   'model'   the model was replaced or the view moved to another subsystem  {fit, opened, keepPlots}
 //   'edited'  the model content changed in place
 //   'results' new simulation results (or null)
+//   'runs'    runs imported, removed or overlay changed
 import { HopsanModel } from './model.js';
 
 export const storage = {
@@ -12,6 +13,7 @@ export const storage = {
 };
 const MODEL_KEY = 'hopsan-web:model';
 const HISTORY_LIMIT = 100;
+const MAX_RUNS = 8;   // simulation runs kept for comparison
 
 const snapshot = m => ({ xml: m.serialize(), path: m.path.map(e => e.getAttribute('name')) });
 
@@ -19,7 +21,11 @@ class Store {
   model = null;
   ifaces = {};        // type -> core interface (ports, params)  from the wasm core
   appearance = {};    // type -> icons/port placement/help        from Hopsan's appearance files
-  results = null;
+  results = null;     // latest simulation run
+  runs = [];          // simulation runs (newest last) and imported data sets ({imported: true})
+  overlay = new Set();  // ids of runs drawn dashed in plots, for comparison
+  keepPrevious = false; // automatically overlay the previous run after each simulation
+  #runCounter = 0;
   fileName = 'model.hmf';
   #undo = [];
   #redo = [];
@@ -89,9 +95,41 @@ class Store {
     this.emit('model', { fit: false });
   }
 
+  /** New simulation results (null clears all runs, e.g. when another model is opened) */
   setResults(results) {
+    if (results) {
+      results.id = ++this.#runCounter;
+      results.label = `Run ${results.id}`;
+      results.when = new Date();
+      if (this.keepPrevious && this.results) this.overlay = new Set([ this.results.id ]);
+      this.runs.push(results);
+      // Keep memory bounded: large models log tens of MB per run
+      const sims = this.runs.filter(r => !r.imported);
+      for (const old of sims.slice(0, Math.max(0, sims.length - MAX_RUNS))) this.removeRun(old.id, false);
+    } else {
+      this.runs = this.runs.filter(r => r.imported);
+      this.overlay = new Set();
+    }
     this.results = results;
     this.emit('results', results);
+  }
+
+  /** Imported data set {label, time, byPath, imported: true} */
+  addImported(run) {
+    run.id = ++this.#runCounter;
+    run.imported = true;
+    run.when = new Date();
+    this.runs.push(run);
+    this.emit('runs');
+  }
+  removeRun(id, notify = true) {
+    this.runs = this.runs.filter(r => r.id !== id);
+    this.overlay.delete(id);
+    if (notify) this.emit('runs');
+  }
+  setOverlay(id, on) {
+    on ? this.overlay.add(id) : this.overlay.delete(id);
+    this.emit('runs');
   }
 
   /** The autosaved model, if any. */

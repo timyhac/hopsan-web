@@ -202,3 +202,20 @@ input.invalid { border-color: var(--danger); background: #fff3f2; }
 #anim-realtime.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 #diagram.animating g.adjustable { cursor: grab; }
 #diagram.animating g.switchable, #diagram.animating .comp:has(g.switchable) { cursor: pointer; }
+
+/* ---------- runs, frequency analysis, units ---------- */
+#bview-plot { position: relative; }
+.runs { flex: 1; overflow: auto; padding: 6px 10px; }
+.runs-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.runs-bar .hint { padding: 0; }
+.run { display: grid; grid-template-columns: 22px minmax(90px, auto) 1fr 24px; align-items: center; gap: 8px; padding: 4px 6px; border-bottom: 1px solid #f0f1f3; }
+.run.current { background: var(--accent-soft); border-radius: 4px; }
+.run-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-info { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-check { color: var(--accent); text-align: center; }
+.run-x { padding: 0 6px; }
+.freq-popup { right: 12px; top: 8px; min-width: 300px; padding: 8px; }
+.freq-popup .frow { display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: center; margin: 6px 4px; }
+.freq-popup .frow select { min-width: 0; }
+.freq-popup .buttons { display: flex; gap: 6px; justify-content: flex-end; }
+.unit-select { font-size: 12px; padding: 0 2px; border-radius: 3px; }

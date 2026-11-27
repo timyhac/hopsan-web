@@ -10,6 +10,9 @@ import { createMessages } from './panels/messages.js';
 import { createProperties } from './panels/properties.js';
 import { createVariables } from './panels/variables.js';
 import { createAnimationBar } from './panels/animationbar.js';
+import { createRuns } from './panels/runs.js';
+import { createFrequencyDialog } from './panels/frequency.js';
+import { loadUnits } from './units.js';
 
 const PLOT_KEY = 'hopsan-web:plots';
 const DEFAULT_EXAMPLE = 'models/Position Servo.hmf';
@@ -30,7 +33,9 @@ async function boot() {
     fetch('library/appearance.json').then(r => r.json()),
     fetch('models/index.json').then(r => r.json()),
     sim.boot(),
+    loadUnits(),
   ]);
+  plots.build();   // redraw legends now that the unit table is loaded
   for (const a of appearance) store.appearance[appearanceKey(a.type, a.subtype)] = a;
   for (const i of core.library) store.ifaces[i.type] = i;
   HopsanModel.coreVersion = core.version;
@@ -80,7 +85,12 @@ store.on('edited', () => {
   renderBreadcrumb();
   if (sourceVisible()) $('source').value = store.model.serialize();
 });
-store.on('results', res => plots.setResults(res || { time: new Float64Array(0), vars: [], byPath: new Map() }));
+// Plots show the current run plus any runs overlaid from the Runs tab
+const showRuns = () => plots.setRuns(store.runs, store.results?.id, store.overlay);
+store.on('results', showRuns);
+store.on('runs', showRuns);
+createRuns({ el: $('runs'), store, messages });
+const frequency = createFrequencyDialog({ el: $('freq-popup'), store, plots, messages });
 
 function renderBreadcrumb() {
   const path = store.model.path;
@@ -177,9 +187,8 @@ async function simulate() {
       !result.ok || result.messages.some(m => m.type === 'error' || m.type === 'fatal'));
     if (result.vars?.length && result.time.length) {
       result.byPath = new Map(result.vars.map(v => [ v.path, v ]));
-      plots.hold = $('chk-hold').checked;
       store.setResults(result);
-      if (!plots.state().flat().length) autoPlot(result);
+      if (plots.subplots.every(s => s.kind === 'time' && !s.curves.length)) autoPlot(result);
     }
     setStatus(result.ok
       ? `Simulated ${fmt(opts.stopTime - opts.startTime)} s in ${result.elapsed.toFixed(2)} s · ${result.vars.length} variables`
@@ -216,8 +225,7 @@ function showTab(name) {
 }
 function showBottomTab(name) {
   document.querySelectorAll('[data-btab]').forEach(b => b.classList.toggle('active', b.dataset.btab === name));
-  $('bview-plot').hidden = name !== 'plot';
-  $('bview-messages').hidden = name !== 'messages';
+  for (const view of [ 'plot', 'runs', 'messages' ]) $('bview-' + view).hidden = name !== view;
   if (name === 'messages') messages.markRead();
   if (name === 'plot') plots.draw();
 }
@@ -241,6 +249,8 @@ const actions = {
   'btn-animate': () => (animation.active ? animation.stop() : animation.start()),
   'btn-add-subplot': () => plots.addSubplot(),
   'btn-clear-plot': () => plots.clear(),
+  'btn-freq': () => frequency.open(),
+  'btn-png': async () => download(`${store.model.name}-plots.png`, await plots.png(), 'image/png'),
   'btn-csv': () => { const csv = plots.csv(); if (csv) download(`${store.model.name}.csv`, csv, 'text/csv'); },
   'btn-apply-source': () => {
     try {
@@ -274,7 +284,7 @@ $('sel-example').addEventListener('change', ev => {
   ev.target.value = '';
   if (file) loadExample(file).catch(e => messages.error(e.message));
 });
-$('chk-hold').addEventListener('change', ev => { plots.hold = ev.target.checked; });
+$('chk-hold').addEventListener('change', ev => { store.keepPrevious = ev.target.checked; });
 
 document.addEventListener('keydown', ev => {
   const mod = ev.ctrlKey || ev.metaKey;

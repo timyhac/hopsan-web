@@ -231,6 +231,83 @@ test('real-time animation: dragging a slider and holding a switch drive the live
   await page.click('#anim-exit');
 });
 
+test('plots: units, comparing runs, importing data, Bode diagram, PNG export', { skip }, async () => {
+  await page.setViewport({ width: 1440, height: 900 });
+  await openExample('models/Position Servo.hmf', 'Mass');
+  await page.click('#btn-clear-plot');
+  await page.$eval('#chk-hold', c => { if (!c.checked) c.click(); });   // compare with previous run
+  await simulate();
+  await page.$eval('#var-search', i => { i.value = 'Servo_Valve'; i.dispatchEvent(new Event('input')); });
+  await page.evaluate(() => {
+    document.querySelectorAll('#var-tree details').forEach(d => { d.open = true; });
+    [ ...document.querySelectorAll('#var-tree .var-item') ].find(i => i.textContent.startsWith('PA.Pressure')).click();
+  });
+  // Unit choice from Hopsan's unit table (applies to every pressure curve)
+  const pressureUnit = () => page.evaluate(() => [ ...document.querySelectorAll('.legend .entry') ]
+    .find(e => e.textContent.includes('PA.Pressure'))?.querySelector('.unit-select')?.value);
+  const setPressureUnit = u => page.evaluate(u => {
+    const s = [ ...document.querySelectorAll('.legend .entry') ].find(e => e.textContent.includes('PA.Pressure')).querySelector('.unit-select');
+    s.value = u;
+    s.dispatchEvent(new Event('change'));
+  }, u);
+  assert.equal(await pressureUnit(), 'bar');
+  await setPressureUnit('MPa');
+  assert.equal(await pressureUnit(), 'MPa');
+  await setPressureUnit('bar');
+
+  // A second run with another gain: the previous run is overlaid; both are listed in Runs
+  await page.evaluate(() => {
+    const g = [ ...document.querySelectorAll('#diagram .comp') ].find(g => /Gain/.test(g.__comp.getAttribute('typename')));
+    g.querySelector('[data-comp]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    document.getElementById('diagram').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+  });
+  await page.evaluate(() => {
+    const input = [ ...document.querySelectorAll('.prow') ].find(r => r.querySelector('label').textContent === 'k')?.querySelector('input');
+    input.value = '0.002'; input.dispatchEvent(new Event('change'));
+  });
+  await simulate();
+  await page.click('[data-btab="runs"]');
+  const runs = await page.$$eval('#runs .run', r => r.map(x => x.textContent));
+  assert.equal(runs.length, 2, runs.join(' | '));
+  assert.ok(await page.$eval('#runs .run:not(.current) input', c => c.checked), 'previous run should be overlaid');
+
+  // Import a CSV (column format, bar) and plot it
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([ 'time [s],Measured pressure [bar]\n0,1\n1,50\n2,100\n3,100\n' ], 'rig.csv', { type: 'text/csv' }));
+    const input = document.querySelector('#runs input[type=file]');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+  });
+  await page.waitForFunction(() => [ ...document.querySelectorAll('#runs .run') ].some(r => r.textContent.includes('rig')));
+  await page.click('[data-btab="plot"]');
+  await page.$eval('#var-search', i => { i.value = 'Measured'; i.dispatchEvent(new Event('input')); });
+  await page.click('#var-tree .var-item');
+  assert.ok(await page.$$eval('.legend .entry', e => e.some(x => x.textContent.includes('rig: Measured pressure'))));
+  await page.$eval('#var-search', i => { i.value = ''; i.dispatchEvent(new Event('input')); });
+
+  // Bode diagram of the cylinder position vs the valve input: two panels (gain, phase)
+  const before = await page.$$eval('#plots canvas', c => c.length);
+  await page.click('#btn-freq');
+  await page.click('#freq-popup button.primary');
+  assert.equal(await page.$$eval('#plots canvas', c => c.length), before + 2);
+  assert.ok(await page.$$eval('.legend .entry', e => e.some(x => x.textContent.startsWith('Bode diagram'))));
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plots.png' });
+
+  // PNG export produces an image of the plots
+  const size = await page.evaluate(async () => {
+    const urls = [];
+    const orig = URL.createObjectURL;
+    URL.createObjectURL = b => { urls.push(b); return orig(b); };
+    document.getElementById('btn-png').click();
+    for (let i = 0; i < 50 && !urls.length; i++) await new Promise(r => setTimeout(r, 50));
+    URL.createObjectURL = orig;
+    return urls[0] ? { type: urls[0].type, size: urls[0].size } : null;
+  });
+  assert.equal(size?.type, 'image/png');
+  assert.ok(size.size > 5000, `PNG only ${size?.size} bytes`);
+});
+
 test('no browser console errors', { skip }, () => {
   assert.deepEqual(consoleErrors, []);
 });

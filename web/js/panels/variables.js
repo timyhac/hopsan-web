@@ -14,9 +14,19 @@ export function createVariables({ tree, search, menu, view, store, plots }) {
 
   function render() {
     const res = store.results;
-    if (!res) { tree.replaceChildren(hint('Simulate to see variables.')); return; }
+    const imported = store.runs.filter(r => r.imported);
+    if (!res && !imported.length) { tree.replaceChildren(hint('Simulate to see variables.')); return; }
     const filter = search.value.trim().toLowerCase();
     const matches = v => !filter || `${v.path} ${v.alias}`.toLowerCase().includes(filter);
+    const importedSections = imported.map(r => {
+      const vars = r.vars.filter(matches);
+      return vars.length && section(`Imported: ${r.label}`, true, vars.map(v => item(v, v.path.slice(r.label.length + 2))));
+    });
+    if (!res) {
+      const nodes = importedSections.filter(Boolean);
+      tree.replaceChildren(...(nodes.length ? nodes : [ hint('No matching variables.') ]));
+      return;
+    }
     const groups = new Map();   // component path -> vars
     for (const v of res.vars.filter(matches)) {
       const comp = v.path.slice(0, v.path.indexOf('#'));
@@ -27,6 +37,7 @@ export function createVariables({ tree, search, menu, view, store, plots }) {
       aliases.length && section('Aliases', true, aliases.map(v => item(v, v.alias))),
       ...[ ...groups ].sort(([ a ], [ b ]) => a.localeCompare(b)).map(([ comp, vars ]) =>
         section(comp.replaceAll('|', ' › '), !!filter, vars.map(v => item(v, v.path.slice(comp.length + 1).replace('#', '.'))))),
+      ...importedSections,
     ].filter(Boolean);
     tree.replaceChildren(...(nodes.length ? nodes : [ hint('No matching variables.') ]));
   }
@@ -51,5 +62,6 @@ export function createVariables({ tree, search, menu, view, store, plots }) {
 
   search.addEventListener('input', render);
   store.on('results', render);
+  store.on('runs', render);
   return { render, showPortMenu, hideMenu: () => { menu.hidden = true; } };
 }
