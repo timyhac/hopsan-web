@@ -115,6 +115,7 @@ for (const [ src, dst ] of [
   [ join(deps, 'libnumhop', 'LICENSE'), 'libNumHop-LICENSE.txt' ],
   [ join(deps, 'indexingcsvparser', 'LICENSE'), 'IndexingCSVParser-LICENSE.txt' ],
   [ join(deps, 'rapidxml', 'license.txt'), 'RapidXml-LICENSE.txt' ],
+  [ join(root, 'tools', 'NOTICE.txt'), 'NOTICE.txt' ],   // this project's overview of the above
 ]) copy(src, join(licOut, dst));
 
 // ---- Example models ----

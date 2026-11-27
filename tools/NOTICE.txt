@@ -1,0 +1,31 @@
+Hopsan Web
+==========
+
+An unofficial, browser-based front end for the Hopsan simulation core. It is not affiliated with or
+endorsed by the Hopsan Group or Linköping University. Hopsan itself: https://github.com/Hopsan/hopsan
+Source of this site: https://github.com/timyhac/hopsan-web
+
+Third-party software and content distributed with this site
+-----------------------------------------------------------
+
+wasm/hopsan.wasm, wasm/hopsan.mjs
+  Compiled (unmodified) from the following sources:
+  - HopsanCore and the Hopsan default component library
+      Copyright the Hopsan Group (see HOPSANGROUP.txt, HopsanAUTHORS.txt)
+      Apache License 2.0: HopsanCore-LICENSE.txt, HopsanDefaultComponentLibrary-LICENSE.txt
+  - SUNDIALS (CVODE, KINSOL), Copyright Lawrence Livermore National Security and
+      Southern Methodist University. BSD 3-Clause: SUNDIALS-LICENSE.txt, SUNDIALS-NOTICE.txt
+  - libNumHop, Copyright Peter Nordin. BSD 3-Clause: libNumHop-LICENSE.txt
+  - IndexingCSVParser, Copyright Peter Nordin. BSD 3-Clause: IndexingCSVParser-LICENSE.txt
+  - RapidXml, Copyright Marcin Kalicinski. Boost Software License 1.0 / MIT: RapidXml-LICENSE.txt
+  - Emscripten runtime (MIT / University of Illinois NCSA)
+
+library/  (component icons, appearance data and help pages, except library/builtin/)
+  From the Hopsan default component library, Apache License 2.0
+  (HopsanDefaultComponentLibrary-LICENSE.txt).
+
+models/  (example models)
+  The example models shipped with Hopsan (https://github.com/Hopsan/hopsan, Models/Example Models).
+
+No HopsanGUI (GPL) code or graphics are included. The application UI, library/builtin/ icons and the
+logo are original to this project.
