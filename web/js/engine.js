@@ -1,0 +1,80 @@
+// JS wrapper around the HopsanCore WebAssembly module (web/wasm/hopsan.mjs).
+// Used by the browser Web Worker and by the Node tests.
+
+export class HopsanEngine {
+  constructor(module) {
+    this.m = module;
+    const fn = (name, ret, args) => module.cwrap(name, ret, args);
+    this._version = fn('hw_core_version', 'string', []);
+    this._library = fn('hw_library_json', 'string', []);
+    this._load = fn('hw_load_model', 'string', [ 'string' ]);
+    this._setParam = fn('hw_set_parameter', 'number', [ 'string', 'string', 'string' ]);
+    this._init = fn('hw_initialize', 'string', [ 'number', 'number', 'number', 'number' ]);
+    this._simTo = fn('hw_simulate_to', 'number', [ 'number' ]);
+    this._finalize = fn('hw_finalize', 'string', []);
+    this._time = fn('hw_time_data', 'number', []);
+    this._var = fn('hw_var_data', 'number', [ 'number' ]);
+    this._now = fn('hw_current_time', 'number', []);
+  }
+
+  version() { return this._version(); }
+  library() { return JSON.parse(this._library()); }
+
+  /** Load .hmf XML. Returns {ok, name, startTime, stopTime, timestep, messages} */
+  load(xml) { return JSON.parse(this._load(xml)); }
+
+  /** Put a file (e.g. a CSV lookup table referenced by the model) in the core's working directory. */
+  writeFile(name, data) {
+    this.m.FS.writeFile('/' + name.replace(/^.*[\\/]/, ''), data);
+  }
+
+  setParameter(component, name, value) { return this._setParam(component || '', name, String(value)) === 1; }
+
+  /** Initialize the loaded model. Returns {ok, messages} */
+  initialize({ startTime, stopTime, timestep = 0, logSamples = 2048 }) {
+    this.startTime = startTime;
+    this.stopTime = stopTime;
+    return JSON.parse(this._init(startTime, stopTime, timestep, logSamples));
+  }
+
+  /** Advance to time t. Returns false if the model aborted the simulation. */
+  simulateTo(t) { return this._simTo(t) === 1; }
+  currentTime() { return this._now(); }
+
+  /** Finalize and collect logged data: {ok, messages, time: Float64Array, vars: [{path, quantity, unit, alias, data}]} */
+  finalize() {
+    const info = JSON.parse(this._finalize());
+    const n = info.samples || 0;
+    const copy = ptr => ptr ? new Float64Array(this.m.HEAPF64.buffer, ptr, n).slice() : new Float64Array(n);
+    info.time = copy(this._time());
+    info.vars = (info.vars || []).map((v, i) => ({ ...v, data: copy(this._var(i)) }));
+    return info;
+  }
+
+  /**
+   * Load + initialize + simulate + finalize in one go.
+   * opts: {startTime, stopTime, timestep, logSamples, chunks, onProgress(fraction) -> false to abort}
+   */
+  run(xml, opts = {}) {
+    const loaded = this.load(xml);
+    const messages = [ ...loaded.messages ];
+    if (!loaded.ok) return { ok: false, stage: 'load', messages };
+    const startTime = opts.startTime ?? loaded.startTime;
+    const stopTime = opts.stopTime ?? loaded.stopTime;
+    const init = this.initialize({ startTime, stopTime, timestep: opts.timestep ?? loaded.timestep, logSamples: opts.logSamples ?? 2048 });
+    messages.push(...init.messages);
+    if (!init.ok) return { ok: false, stage: 'initialize', messages };
+    const chunks = opts.chunks ?? 1;
+    let aborted = false;
+    for (let i = 1; i <= chunks; i++) {
+      const t = startTime + (stopTime - startTime) * i / chunks;
+      if (!this.simulateTo(t)) { aborted = true; break; }
+      if (opts.onProgress && opts.onProgress(i / chunks) === false) { aborted = true; break; }
+    }
+    const res = this.finalize();
+    res.messages = [ ...messages, ...res.messages ];
+    res.ok = res.ok && !aborted;
+    res.aborted = aborted;
+    return res;
+  }
+}

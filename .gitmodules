@@ -1,0 +1,3 @@
+[submodule "hopsan-src"]
+	path = hopsan-src
+	url = https://github.com/Hopsan/hopsan.git

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hopsan Web</title>
+  <link rel="icon" href="img/logo.svg">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="img/logo.svg" alt=""><span>Hopsan&nbsp;Web</span><a class="about" href="licenses/NOTICE.txt" target="_blank" rel="noopener" title="Unofficial port of the Hopsan simulation core. Licences and credits">about</a></div>
+    <div class="group">
+      <button id="btn-new" title="New empty model">New</button>
+      <button id="btn-open" title="Open a .hmf model file">Open…</button>
+      <button id="btn-save" title="Download the model as .hmf">Save</button>
+      <input id="file-open" type="file" accept=".hmf,.xml" hidden>
+      <select id="sel-example" title="Hopsan example models"><option value="">Examples…</option></select>
+    </div>
+    <div class="group sim-settings">
+      <label>Start <input id="in-start" class="num" value="0"></label>
+      <label>Step <input id="in-step" class="num" value="0.001"></label>
+      <label>Stop <input id="in-stop" class="num" value="10"></label>
+      <label>Samples <input id="in-samples" class="num" value="2048"></label>
+    </div>
+    <div class="group">
+      <button id="btn-sim" class="primary" title="Simulate (Ctrl+Enter)">&#9654; Simulate</button>
+      <button id="btn-abort" hidden>Abort</button>
+      <div class="progress" hidden><div id="progress-bar"></div></div>
+    </div>
+    <div class="status" id="status">Loading HopsanCore…</div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel library">
+      <div class="panel-head">Component library</div>
+      <input id="lib-search" class="search" placeholder="Search components…">
+      <div id="lib-tree" class="tree"></div>
+    </aside>
+
+    <section class="center">
+      <div class="tabs">
+        <button class="tab active" data-tab="diagram">Diagram</button>
+        <button class="tab" data-tab="source">HMF source</button>
+        <nav id="breadcrumb" class="breadcrumb"></nav>
+        <div class="tab-tools">
+          <button id="btn-undo" title="Undo (Ctrl+Z)">&#8630;</button>
+          <button id="btn-redo" title="Redo (Ctrl+Y)">&#8631;</button>
+          <button id="btn-rotate" title="Rotate selection (R)">&#10227;</button>
+          <button id="btn-flip" title="Flip selection (F)">&#8646;</button>
+          <button id="btn-delete" title="Delete selection (Del)">&#10005;</button>
+          <button id="btn-fit" title="Zoom to fit (Home)">&#9974;</button>
+        </div>
+      </div>
+      <div class="view" id="view-diagram">
+        <svg id="diagram" tabindex="0"></svg>
+        <div id="port-menu" class="popup" hidden></div>
+      </div>
+      <div class="view" id="view-source" hidden>
+        <div class="source-bar">
+          <span>Edit the Hopsan model file directly. Changes apply when you press Apply.</span>
+          <button id="btn-apply-source" class="primary">Apply</button>
+        </div>
+        <textarea id="source" spellcheck="false"></textarea>
+      </div>
+      <div class="splitter" id="splitter"></div>
+      <div class="bottom" id="bottom">
+        <div class="tabs">
+          <button class="tab active" data-btab="plot">Plot</button>
+          <button class="tab" data-btab="messages">Messages <span id="msg-count" class="badge" hidden></span></button>
+          <div class="tab-tools">
+            <button id="btn-add-subplot" title="Add an empty subplot">+ Subplot</button>
+            <button id="btn-clear-plot" title="Remove all curves">Clear</button>
+            <button id="btn-csv" title="Export plotted curves to CSV">CSV</button>
+            <label class="check"><input type="checkbox" id="chk-hold"> Keep previous run</label>
+          </div>
+        </div>
+        <div class="bview" id="bview-plot">
+          <div class="varlist">
+            <input id="var-search" class="search" placeholder="Filter variables…">
+            <div id="var-tree" class="tree"><p class="hint">Simulate to see variables.</p></div>
+          </div>
+          <div id="plots" class="plots"></div>
+        </div>
+        <div class="bview" id="bview-messages" hidden><div id="messages" class="messages"></div></div>
+      </div>
+    </section>
+
+    <aside class="panel props">
+      <div class="panel-head" id="props-title">Model</div>
+      <div id="props" class="props-body"></div>
+    </aside>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

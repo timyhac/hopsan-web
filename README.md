@@ -1,0 +1,107 @@
+# Hopsan Web
+
+Hopsan in the browser, in the spirit of the OpenModelica playground. The simulation engine is the
+**unmodified HopsanCore and default component library (C++), cross-compiled to WebAssembly** with
+Emscripten. There is no re-implemented physics. The web UI reuses Hopsan's own component icons, port
+placement, help pages and `.hmf` model format, so models round-trip with desktop Hopsan.
+
+**Live site:** https://timyhac.github.io/hopsan-web/
+
+This is an unofficial project. It is not affiliated with or endorsed by the Hopsan Group or
+Linköping University.
+
+## Run locally
+
+```sh
+npm start            # serves web/ at http://localhost:8080
+```
+
+The compiled engine (`web/wasm/`) and synced assets (`web/library/`, `web/models/`) are already
+built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
+
+## Features
+
+- Opens, edits and saves `.hmf` files, and ships with the 22 Hopsan example models.
+- Schematic editor:
+  - Drag components from the library and drag between ports to connect them.
+  - Move, rotate (R), flip (F), delete, duplicate, undo and redo.
+  - Pan, zoom and box-select.
+  - Double-click a subsystem to open it.
+- Property panel for parameters, input variables and start values, with each component's Hopsan help page.
+- Editable *HMF source* tab, like the playground's code view.
+- Simulation runs in a Web Worker with progress and abort.
+- Plotting:
+  - Stacked subplots with drag-to-zoom (double-click resets) and a hover readout.
+  - Pressure is shown in bar and flow in L/min.
+  - CSV export and a "keep previous run" overlay.
+  - Click a port after simulating to plot its variables.
+- Models that read data files (CSV lookup tables, NumHop scripts): open them together with the
+  `.hmf` (multi-select in *Open…*). For the bundled examples, these files are supplied automatically.
+- The current model and plot setup are autosaved in the browser.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `hopsan-src/` | Upstream Hopsan source (git clone of github.com/Hopsan/hopsan, unmodified) |
+| `wasm/hopsan_wasm.cpp` | Thin C API over HopsanCore: load hmf, initialize, step, read logs (JSON plus raw doubles) |
+| `wasm/build.mjs` | Compiles HopsanCore, its dependencies, the default library and the binding with `em++` |
+| `tools/sync-assets.mjs` | Copies Hopsan icons, appearance data, help and example models into `web/` |
+| `web/js/engine.js` | JS wrapper for the wasm module (shared by the worker and the tests) |
+| `web/js/model.js` | `.hmf` XML DOM editing; this is the single source of truth |
+| `web/js/diagram.js`, `plot.js`, `app.js` | Editor, plots, application wiring |
+| `test/` | `npm test`: wasm core and editor-model tests in Node |
+
+## Rebuilding the engine
+
+Prerequisites:
+- **Emscripten SDK.** For example, clone it to `D:\emsdk` and run
+  `python emsdk.py install latest && python emsdk.py activate latest`. emsdk needs Python 3.10 or newer.
+- **Hopsan source** in `hopsan-src/`, with its core submodules:
+
+```sh
+git clone https://github.com/Hopsan/hopsan.git hopsan-src
+git -C hopsan-src submodule update --init --depth 1 \
+  HopsanCore/dependencies/sundials HopsanCore/dependencies/libnumhop HopsanCore/dependencies/indexingcsvparser
+```
+
+Then build:
+
+```sh
+node wasm/build.mjs        # incremental; set EMSDK / EMSDK_PYTHON if not auto-detected
+node tools/sync-assets.mjs
+npm test
+```
+
+The build defines `HOPSAN_INTERNALDEFAULTCOMPONENTS`, so the default library is linked statically
+(wasm has no `dlopen`). Multithreading (`HOPSANCORE_USEMULTITHREADING`) and FMI (`USEFMI4C`) are left
+off. A clean `-O2` build is slow, because the whole component library is one translation unit. After
+that, editing only the binding relinks in about 20 s.
+
+## Deploying the website
+
+The site is the static `web/` folder, published to the `gh-pages` branch (GitHub Pages serves that
+branch). After committing changes to `main`:
+
+```sh
+npm run deploy             # git subtree push --prefix web origin gh-pages
+```
+
+The compiled wasm is committed, so deploying doesn't need Emscripten.
+
+## Licensing
+
+- `hopsan-src/` is a git submodule of upstream Hopsan. HopsanCore and the default component library
+  are Apache-2.0; HopsanGUI is GPL-3.0.
+- The site redistributes only Apache-2.0 and BSD/Boost-licensed material from Hopsan and its
+  dependencies, plus Hopsan's example models. No HopsanGUI code or graphics are included.
+- Notices and licence texts are in [`web/licenses/`](web/licenses/NOTICE.txt), linked from the
+  page's *about* link.
+- This project's own code has no licence file yet.
+
+## Known limitations
+
+- The wasm build has no external component libraries, FMUs or multithreaded simulation.
+- About 1.5% of ports (ones Hopsan auto-places because the appearance file doesn't position them)
+  are drawn at slightly different positions than in HopsanGUI. Connections still attach correctly.
+- No component animation, optimization or sensitivity-analysis tools (these are HopsanGUI features).

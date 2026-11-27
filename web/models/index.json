@@ -1,0 +1,112 @@
+[
+ {
+  "name": "1D_Lookup_Table",
+  "file": "models/1D_Lookup_Table.hmf",
+  "description": "A simple demonstration of the 1D Lookup Table component functionality"
+ },
+ {
+  "name": "Bouncing Ball",
+  "file": "models/Bouncing Ball.hmf",
+  "description": "This example model shows the a ball bouncing on the ground. The ball is modeled as a force acting on a mass and a spring, where the force represents the gravity, the mass the inertia and the spring the elasticity. Notice that the stiffness of the spring is irrelevant for the dynamic behvaiour of the system, as long as it is large enough to avoid numerical problems. Time step must be small in order for the short contact phase to be numerically correct."
+ },
+ {
+  "name": "Dynamic Pressure Feedback",
+  "file": "models/Dynamic Pressure Feedback.hmf",
+  "description": "This example model shows the benefits of reducing oscillations in a servo system by using dynamic pressure feedback. &#xd;&#xd;&#xd;&#xd;\r\n&#xd;&#xd;&#xd;&#xd;\r\nTry setting the pressure feedback gain to zero to see the difference! The filter is necessary to preserve stiffness, but it can be removed to remove oscillations further."
+ },
+ {
+  "name": "Electric Capacitances & Resistors",
+  "file": "models/Electric Capacitances & Resistors.hmf",
+  "description": "Example model for electric capacitors and resistors."
+ },
+ {
+  "name": "ElectricAircraftMission",
+  "file": "models/ElectricAircraftMission.hmf",
+  "description": ""
+ },
+ {
+  "name": "ElectricVehicle",
+  "file": "models/ElectricVehicle.hmf",
+  "description": "Example model of an electic vehicle."
+ },
+ {
+  "name": "F16InterceptMission",
+  "file": "models/F16InterceptMission.hmf",
+  "description": ""
+ },
+ {
+  "name": "F16systemManeuver",
+  "file": "models/F16systemManeuver.hmf",
+  "description": ""
+ },
+ {
+  "name": "Hydrostatic Transmission",
+  "file": "models/Hydrostatic Transmission.hmf",
+  "description": "This model shows an example of how to model a hydrostatic transmission with an angular velocity feedback. The system is protected by one pressure relief valve on each side. Additional oil is supplied to the system from the pressure sources through very small orifices."
+ },
+ {
+  "name": "In-Line Axial Piston Machine",
+  "file": "models/In-Line Axial Piston Machine.hmf",
+  "description": "This example model demonstrates a distributed model of an in-line axial piston machine. As the swash-plate rotates, the pistons will move back and forth. At the same time the swash plate alternate between opening to the low and high pressure sides. Efficiencies are calculated in sub-systems. This model also works well with the animation feature."
+ },
+ {
+  "name": "Load Sensing System",
+  "file": "models/Load Sensing System.hmf",
+  "description": "An example model demonstrating how a load sensing system can be modelled in Hopsan."
+ },
+ {
+  "name": "NumHopSISO",
+  "file": "models/NumHopSISO.hmf",
+  "description": ""
+ },
+ {
+  "name": "Open Centre System",
+  "file": "models/Open Centre System.hmf",
+  "description": "Example model for how to model and open center system in Hopsan."
+ },
+ {
+  "name": "PneumaticBootstrapCoolingCircuit",
+  "file": "models/PneumaticBootstrapCoolingCircuit.hmf",
+  "description": ""
+ },
+ {
+  "name": "Position Servo",
+  "file": "models/Position Servo.hmf",
+  "description": "This example model consists of a simple position servo controlled by a proportional feedback. A step signal is used as input. Analyzing step responses can give important information about the dynamic behaviour of a system."
+ },
+ {
+  "name": "Pressure Controlled Pump Simple",
+  "file": "models/Pressure Controlled Pump Simple.hmf",
+  "description": "This example model shows a detailed model of a pump with pressure control. The displacement of the pump  is changed by the piston, depending on the difference between the actual pressure and the reference. The spring makes sure the actual pressure is always a little larger than the reference, and provides some damping."
+ },
+ {
+  "name": "Pressure Controlled Pump",
+  "file": "models/Pressure Controlled Pump.hmf",
+  "description": "This example model shows a detailed model of a pump with pressure control. The displacement of the pump  is changed by the piston, depending on the difference between the actual pressure and the reference. The spring makes sure the actual pressure is always a little larger than the reference, and provides some damping."
+ },
+ {
+  "name": "Pressure Direct Controlled Pump",
+  "file": "models/Pressure Direct Controlled Pump.hmf",
+  "description": "This example model shows a detailed model of a pump with pressure control. The displacement of the pump  is changed by the piston, depending on the difference between the actual pressure and the reference. The spring makes sure the actual pressure is always a little larger than the reference, and provides some damping."
+ },
+ {
+  "name": "Pressure Relief Valve Characteristics",
+  "file": "models/Pressure Relief Valve Characteristics.hmf",
+  "description": "This example model displays the characteristics of a pressure relief valve. Pressure will increase in the volume because of the prescribed flow, and when pressure reaches the reference value the relief valve will open. After .5 seconds, the orifice size will be reduced to half, which will act as a disturbance for the valve."
+ },
+ {
+  "name": "ServoOptimization",
+  "file": "models/ServoOptimization.hmf",
+  "description": ""
+ },
+ {
+  "name": "Sub System Example",
+  "file": "models/Sub System Example.hmf",
+  "description": "A system that contains two subsystems. Click on the subsystem icons to look inside."
+ },
+ {
+  "name": "UFABC Rocket",
+  "file": "models/UFABC Rocket.hmf",
+  "description": ""
+ }
+]
