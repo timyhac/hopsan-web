@@ -1,0 +1,43 @@
+// Component library tree: Hopsan's library categories, searchable, drag (or double-click) to add.
+import { h, section } from '../dom.js';
+
+const ORDER = [ 'Hydraulic', 'Mechanic', 'Signal', 'Electric', 'Pneumatic', 'Connectivity', 'Special', 'Experimental', 'Obsolete' ];
+const rank = top => (ORDER.indexOf(top) + 1) || 99;
+const byKey = ([ a ], [ b ]) => a.localeCompare(b);
+
+/** onAdd(type, displayName): add at the centre of the diagram */
+export function createLibrary({ tree, search, store, onAdd }) {
+  const item = a => {
+    const icon = a.icons.user || a.icons.iso;
+    return h('div', {
+      class: 'lib-item', draggable: true, title: `${a.type}\nDrag onto the diagram`,
+      onDragStart: ev => {
+        ev.dataTransfer.setData('application/x-hopsan-component', JSON.stringify({ type: a.type, name: a.name }));
+        ev.dataTransfer.effectAllowed = 'copy';
+      },
+      onDblClick: () => onAdd(a.type, a.name),
+    }, icon && h('img', { src: icon.path, alt: '', loading: 'lazy' }), h('span', null, a.name));
+  };
+
+  function render() {
+    const filter = search.value.trim().toLowerCase();
+    const groups = new Map();   // top category -> sub category -> [appearance]
+    for (const a of Object.values(store.appearance)) {
+      if (!store.ifaces[a.type] || a.category === 'builtin') continue;
+      if (filter && !`${a.name} ${a.type} ${a.category}`.toLowerCase().includes(filter)) continue;
+      const [ top, ...rest ] = a.category.split('/');
+      const subs = groups.get(top) || groups.set(top, new Map()).get(top);
+      const sub = rest.join(' / ');
+      (subs.get(sub) || subs.set(sub, []).get(sub)).push(a);
+    }
+    const tops = [ ...groups ].sort(([ a ], [ b ]) => rank(a) - rank(b) || a.localeCompare(b));
+    tree.replaceChildren(...tops.map(([ top, subs ]) =>
+      section(top, !!filter || top === 'Hydraulic', [ ...subs ].sort(byKey).map(([ sub, items ]) => {
+        const nodes = items.sort((x, y) => x.name.localeCompare(y.name)).map(item);
+        return sub ? section(sub, !!filter, nodes) : nodes;
+      }))));
+  }
+
+  search.addEventListener('input', render);
+  return { render };
+}

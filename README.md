@@ -49,8 +49,12 @@ built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
 | `tools/sync-assets.mjs` | Copies Hopsan icons, appearance data, help and example models into `web/` |
 | `web/js/engine.js` | JS wrapper for the wasm module (shared by the worker and the tests) |
 | `web/js/model.js` | `.hmf` XML DOM editing; this is the single source of truth |
-| `web/js/diagram.js`, `plot.js`, `app.js` | Editor, plots, application wiring |
-| `test/` | `npm test`: wasm core and editor-model tests in Node |
+| `web/js/diagram.js`, `plot.js` | SVG schematic editor, canvas plots |
+| `web/js/store.js` | Open model, undo/redo, autosave; emits `model` / `edited` / `results` events |
+| `web/js/simclient.js`, `worker.js` | Simulation Web Worker and its main-thread client |
+| `web/js/panels/` | Library, properties, variables and messages panels |
+| `web/js/app.js`, `dom.js` | Bootstrap and wiring; `h()` element helper |
+| `test/` | `npm test`: wasm core, editor model, and the full UI driven in jsdom |
 
 ## Rebuilding the engine
 

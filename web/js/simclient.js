@@ -1,0 +1,66 @@
+// Main-thread client for the simulation Web Worker (worker.js).
+
+export class AbortedError extends Error {
+  constructor() { super('Simulation aborted'); this.aborted = true; }
+}
+
+export class SimClient {
+  #worker;
+  #pending = new Map();
+  #nextId = 0;
+  #files = new Map();   // data files given to the core; re-sent if the worker restarts
+
+  constructor() { this.#start(); }
+
+  #start() {
+    this.#worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    this.#worker.onmessage = ({ data }) => {
+      const p = this.#pending.get(data.id);
+      if (!p) return;
+      if (data.progress != null) { p.progress?.(data.progress); return; }
+      this.#pending.delete(data.id);
+      data.error ? p.reject(new Error(data.error)) : p.resolve(data);
+    };
+    this.#worker.onerror = e => this.#rejectAll(new Error(e.message || 'Worker error'));
+  }
+
+  #rejectAll(err) {
+    for (const p of this.#pending.values()) p.reject(err);
+    this.#pending.clear();
+  }
+
+  #call(cmd, payload = {}, progress, transfer = []) {
+    return new Promise((resolve, reject) => {
+      const id = ++this.#nextId;
+      this.#pending.set(id, { resolve, reject, progress });
+      this.#worker.postMessage({ id, cmd, ...payload }, transfer);
+    });
+  }
+
+  /** {version, library} */
+  boot() { return this.#call('boot'); }
+
+  /** Make data files (CSV tables, scripts) available to models: [{name, data: ArrayBuffer}] */
+  addFiles(files) {
+    for (const f of files) this.#files.set(f.name, f.data.slice(0));
+    return this.#sendFiles(files);
+  }
+  #sendFiles(files) {
+    if (!files.length) return Promise.resolve();
+    const copies = files.map(f => ({ name: f.name, data: f.data.slice(0) }));
+    return this.#call('files', { files: copies }, null, copies.map(c => c.data));
+  }
+
+  async simulate(xml, opts, onProgress) {
+    return (await this.#call('simulate', { xml, opts }, onProgress)).result;
+  }
+
+  /** Stop a running simulation by restarting the worker (wasm cannot be interrupted mid-call). */
+  abort() {
+    this.#worker.terminate();
+    this.#rejectAll(new AbortedError());
+    this.#start();
+    this.boot().catch(() => {});
+    this.#sendFiles([ ...this.#files ].map(([ name, data ]) => ({ name, data }))).catch(() => {});
+  }
+}
