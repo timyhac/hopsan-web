@@ -47,6 +47,8 @@
         <button class="tab" data-tab="source">HMF source</button>
         <nav id="breadcrumb" class="breadcrumb"></nav>
         <div class="tab-tools">
+          <button id="btn-edit-menu" title="Edit: copy, paste, group, align, text boxes, find">Edit &#9662;</button>
+          <button id="btn-view-menu" title="View options">View &#9662;</button>
           <button id="btn-undo" title="Undo (Ctrl+Z)">&#8630;</button>
           <button id="btn-redo" title="Redo (Ctrl+Y)">&#8631;</button>
           <button id="btn-rotate" title="Rotate selection (R)">&#10227;</button>
@@ -59,6 +61,7 @@
       <div class="view" id="view-diagram">
         <svg id="diagram" tabindex="0"></svg>
         <div id="port-menu" class="popup" hidden></div>
+        <div id="find-popup" class="popup find-popup" hidden></div>
         <div id="anim-bar" class="anim-bar" hidden>
           <button id="anim-rewind" title="Back to the start">&#9198;</button>
           <button id="anim-play" title="Play / pause">&#9654;</button>

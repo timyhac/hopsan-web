@@ -1,6 +1,13 @@
 // SVG schematic editor for a HopsanModel, drawing components with Hopsan's own icons and
 // port placement (from the component appearance XML files).
-import { embeddedAppearance, textWidgets, appearanceOf } from './model.js';
+import { embeddedAppearance, appearanceOf } from './model.js';
+import * as editing from './editing.js';
+
+const CLIP_KEY = 'hopsan-web:clipboard';
+const clipboard = {
+  get() { try { return localStorage.getItem(CLIP_KEY) ?? this.mem; } catch { return this.mem; } },
+  set(v) { this.mem = v; try { localStorage.setItem(CLIP_KEY, v); } catch { /* memory only */ } },
+};
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -23,6 +30,8 @@ export class Diagram {
     this.hooks = hooks;             // {before(label), after(label), select(sel), enter(el), portClick(comp, port, ev)}
     this.view = { x: 0, y: 0, k: 1 };
     this.sel = { comps: new Set(), conn: null };
+    // View options (HopsanGUI's View menu): names: null = as saved in the model, true/false = all
+    this.options = { names: null, signals: true, unconnected: false };
     this.items = new Map();         // component element -> {g, info}
     this.root = el('g', {}, svg);
     this.gText = el('g', {}, this.root);
@@ -67,9 +76,11 @@ export class Diagram {
       ports = Object.entries(emb?.ports || {}).map(([ n, p ]) => ({ name: n, ...p }));
     } else {
       const names = iface ? iface.ports.map(p => p.name) : Object.keys(app.ports);
+      // Port positions: moved in this model (saved in the .hmf), else the library's
+      const placed = { ...app.ports, ...editing.portOverrides(compEl) };
       // Ports the core has but the appearance file does not place: spread along the top edge
-      const unplaced = names.filter(n => !app.ports[n]);
-      ports = names.map(n => app.ports[n] ? { name: n, ...app.ports[n] }
+      const unplaced = names.filter(n => !placed[n]);
+      ports = names.map(n => placed[n] ? { name: n, ...placed[n] }
         : { name: n, x: (unplaced.indexOf(n) + 1) / (unplaced.length + 1), y: 0, a: 270 });
     }
     const paramNames = new Set(iface?.params.map(p => p.name) || []);
@@ -120,13 +131,24 @@ export class Diagram {
       connected.add(a.comp + '\u0000' + a.port);
       connected.add(b.comp + '\u0000' + b.port);
     }
-    for (const t of textWidgets(m)) {
-      if (t.border) el('rect', { x: t.x, y: t.y, width: t.w, height: t.h, fill: 'none', stroke: t.border, 'stroke-width': 1.5, rx: 2 }, this.gText);
-      const tx = el('text', { x: t.x + 6, y: t.y + 16, class: 'textbox', fill: t.color }, this.gText);
-      t.text.split('\n').forEach((line, i) => el('tspan', { x: t.x + 6, dy: i ? 15 : 0 }, tx).textContent = line);
+    const opt = this.options;
+    // Text boxes: selectable, movable, editable items (pose is their top-left corner)
+    for (const tbEl of m.objects().filter(e => e.tagName === 'textboxwidget')) {
+      const t = editing.textBox(tbEl);
+      const g = el('g', { class: 'comp textbox' }, this.gText);
+      const body = el('g', {}, g);
+      el('rect', { x: 0, y: 0, width: t.w, height: t.h, rx: 2, fill: 'transparent', stroke: t.border ? t.borderColor : 'none',
+        'stroke-width': 1.5, 'data-comp': '1', class: 'icon' }, body);
+      const tx = el('text', { x: 6, y: 16, class: 'textbox-text', fill: t.color }, body);
+      t.text.split('\n').forEach((line, i) => { el('tspan', { x: 6, dy: i ? 15 : 0 }, tx).textContent = line; });
+      el('rect', { class: 'sel', x: -4, y: -4, width: t.w + 8, height: t.h + 8, rx: 3 }, body);
+      g.__comp = tbEl;
+      this.items.set(tbEl, { g, body, info: { name: '', type: 'TextBox', tag: 'textboxwidget', w: t.w, h: t.h, ports: [] } });
+      this.placeComp(tbEl);
     }
     for (const compEl of m.components()) {
       const info = this.info(compEl);
+      if (!opt.signals && info.tag === 'component' && info.iface?.cqs === 'S') continue;   // View: hide signal components
       const g = el('g', { class: 'comp' }, this.gComps);
       const body = el('g', {}, g);
       if (info.icon) {
@@ -139,12 +161,14 @@ export class Diagram {
       for (const p of info.ports) {
         const isConn = connected.has(info.name + '\u0000' + p.name);
         const hidden = p.inputVariable && !isConn;
-        const circ = el('circle', { cx: p.lx, cy: p.ly, r: 3.5, fill: NODE_COLOR[p.nodeClass],
-          class: 'port' + (hidden ? ' hidden' : ''), 'data-port': p.name }, body);
+        const unconnected = opt.unconnected && !isConn && !p.inputVariable && info.tag !== 'systemport';
+        const circ = el('circle', { cx: p.lx, cy: p.ly, r: unconnected ? 4.5 : 3.5, fill: NODE_COLOR[p.nodeClass],
+          class: 'port' + (hidden ? ' hidden' : '') + (unconnected ? ' unconnected' : ''), 'data-port': p.name }, body);
         circ.__port = p;
       }
       const nt = compEl.querySelector(':scope > hopsangui > nametext');
-      if (!nt || nt.getAttribute('visible') !== '0') {
+      // The View option, when set, overrides the model's per-component name visibility
+      if (opt.names ?? (!nt || nt.getAttribute('visible') !== '0')) {
         el('text', { class: 'name', x: 0, y: 0 }, g).textContent = info.name;
       }
       g.__comp = compEl;
@@ -158,6 +182,7 @@ export class Diagram {
   placeComp(compEl) {
     const it = this.items.get(compEl);
     const p = this.model.pose(compEl);
+    if (it.info.tag === 'textboxwidget') { it.body.setAttribute('transform', `translate(${p.x} ${p.y})`); return; }
     it.body.setAttribute('transform', `translate(${p.x} ${p.y}) scale(${p.flipped ? -1 : 1} 1) rotate(${p.a})`);
     const label = it.g.querySelector('text.name');
     if (label) {
@@ -272,7 +297,10 @@ export class Diagram {
   deleteSelection() {
     if (!this.sel.comps.size && !this.sel.conn) return;
     this.change('Delete', () => {
-      for (const c of this.sel.comps) this.model.remove(c);
+      for (const c of this.sel.comps) {
+        if (c.tagName === 'systemport') editing.removeSystemPort(this.model, c);
+        this.model.remove(c);
+      }
       if (this.sel.conn) this.sel.conn.remove();
     });
     this.render();
@@ -289,12 +317,84 @@ export class Diagram {
   rotateSelection(deg = 90) { this.transformSelection('Rotate', (c, p) => this.model.setPose(c, { a: p.a + deg })); }
   flipSelection() { this.transformSelection('Flip', (c, p) => this.model.setPose(c, { flipped: !p.flipped })); }
 
+  // ---- clipboard (components with the connections among them; shared across tabs and models) ----
+  copySelection() {
+    if (this.sel.comps.size) clipboard.set(editing.copy(this.model, [ ...this.sel.comps ]));
+  }
+  cutSelection() {
+    if (!this.sel.comps.size) return;
+    this.copySelection();
+    this.deleteSelection();
+  }
+  paste(dx = 30, dy = 30) {
+    const xml = clipboard.get();
+    if (!xml) return;
+    let added = [];
+    this.change('Paste', () => { added = editing.paste(this.model, xml, dx, dy); });
+    this.render();
+    this.select(added);
+  }
   duplicateSelection() {
     if (!this.sel.comps.size) return;
-    const copies = [];
-    this.change('Duplicate', () => { for (const c of this.sel.comps) copies.push(this.model.duplicate(c)); });
+    this.copySelection();
+    this.paste();
+  }
+
+  // ---- arranging ----
+  /** Run an editing operation on the selection as one undoable step */
+  editSelection(label, fn, min = 1) {
+    const sel = [ ...this.sel.comps ];
+    if (sel.length < min) { this.hooks.message?.('info', `${label}: select at least ${min} components.`); return; }
+    this.change(label, () => {
+      fn(sel);
+      for (const c of sel) this.detachWires(c);
+    });
     this.render();
-    this.select(copies);
+  }
+  align(axis) { this.editSelection(axis === 'x' ? 'Align vertically' : 'Align horizontally', s => editing.align(this.model, s, axis), 2); }
+  distribute(axis) { this.editSelection(`Distribute ${axis === 'x' ? 'horizontally' : 'vertically'}`, s => editing.distribute(this.model, s, axis), 3); }
+  groupSelection() {
+    const comps = [ ...this.sel.comps ].filter(c => c.tagName !== 'textboxwidget' && c.tagName !== 'systemport');
+    if (!comps.length) { this.hooks.message?.('info', 'Group into subsystem: select the components to group.'); return; }
+    const problem = editing.groupingProblem(this.model, comps, this.ifaces);
+    if (problem) { this.hooks.message?.('warning', problem); return; }
+    let sys;
+    this.change('Group into subsystem', () => { sys = editing.groupIntoSubsystem(this.model, comps); });
+    this.render();
+    this.select([ sys ]);
+  }
+
+  // ---- adding at the centre of the view ----
+  viewCenter() {
+    const r = this.svg.getBoundingClientRect();
+    return this.toScene({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+  }
+  addTextBox() {
+    const p = this.viewCenter();
+    let tb;
+    this.change('Add text box', () => { tb = editing.addTextBox(this.model, p.x - 60, p.y - 15, 'Text'); });
+    this.render();
+    this.select([ tb ]);
+  }
+  addSystemPort() {
+    if (this.model.system === this.model.root) {
+      this.hooks.message?.('info', 'System ports belong to subsystems: open a subsystem first (or group components into one).');
+      return;
+    }
+    const p = this.viewCenter();
+    let sp;
+    this.change('Add system port', () => { sp = editing.addSystemPort(this.model, p.x, p.y); });
+    this.render();
+    this.select([ sp ]);
+  }
+  /** Select an element and centre the view on it (Find) */
+  focusOn(compEl) {
+    const r = this.svg.getBoundingClientRect(), p = this.model.pose(compEl);
+    this.view.x = r.width / 2 - p.x * this.view.k;
+    this.view.y = r.height / 2 - p.y * this.view.k;
+    this.userView = true;
+    this.applyView();
+    this.select([ compEl ]);
   }
 
   /** Drop stored routes of wires attached to a component so they are re-routed. */
@@ -504,6 +604,10 @@ export class Diagram {
       else if (ev.key === 'f' || ev.key === 'F') this.flipSelection();
       else if (ev.key === 'Home') this.fit();
       else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'd') { ev.preventDefault(); this.duplicateSelection(); }
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'c') { ev.preventDefault(); this.copySelection(); }
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'x') { ev.preventDefault(); this.cutSelection(); }
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'v') { ev.preventDefault(); this.paste(); }
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'g') { ev.preventDefault(); this.groupSelection(); }
       else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'a') { ev.preventDefault(); this.select([ ...this.items.keys() ]); }
       else if (ev.key === 'Escape') this.select();
     });

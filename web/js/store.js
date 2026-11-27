@@ -60,8 +60,8 @@ class Store {
   }
 
   /** Record the current state for undo; call before mutating the model. */
-  checkpoint() {
-    this.#undo.push(snapshot(this.model));
+  checkpoint(label = 'Edit') {
+    this.#undo.push({ ...snapshot(this.model), label });
     if (this.#undo.length > HISTORY_LIMIT) this.#undo.shift();
     this.#redo = [];
   }
@@ -71,19 +71,21 @@ class Store {
     this.emit('edited');
   }
   /** Undoable edit: edit(m => m.setParam(...)) */
-  edit(fn) {
-    this.checkpoint();
+  edit(fn, label = 'Edit') {
+    this.checkpoint(label);
     const result = fn(this.model);
     this.committed();
     return result;
   }
 
-  undo() { this.#step(this.#undo, this.#redo); }
+  /** Undoable steps, most recent first: [label] */
+  history() { return this.#undo.map(s => s.label).reverse(); }
+  undo(steps = 1) { for (let i = 0; i < steps; i++) this.#step(this.#undo, this.#redo); }
   redo() { this.#step(this.#redo, this.#undo); }
   #step(from, to) {
     const s = from.pop();
     if (!s) return;
-    to.push(snapshot(this.model));
+    to.push({ ...snapshot(this.model), label: s.label });   // the same step, in the other direction
     const m = new HopsanModel(s.xml);
     for (const name of s.path.slice(1)) {
       const sub = m.find(name);

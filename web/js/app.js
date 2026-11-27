@@ -13,6 +13,7 @@ import { createAnimationBar } from './panels/animationbar.js';
 import { createRuns } from './panels/runs.js';
 import { createFrequencyDialog } from './panels/frequency.js';
 import { loadUnits } from './units.js';
+import { createMenus } from './panels/menus.js';
 
 const PLOT_KEY = 'hopsan-web:plots';
 const DEFAULT_EXAMPLE = 'models/Position Servo.hmf';
@@ -21,7 +22,7 @@ const sim = new SimClient();
 const plots = new PlotArea($('plots'), { onChange: () => storage.set(PLOT_KEY, JSON.stringify(plots.state())) });
 const messages = createMessages({ box: $('messages'), badge: $('msg-count'), reveal: () => showBottomTab('messages') });
 const variables = createVariables({ tree: $('var-tree'), search: $('var-search'), menu: $('port-menu'), view: $('view-diagram'), store, plots });
-let diagram, properties;
+let diagram, properties, menus;
 const animation = createAnimationBar({ store, sim, getDiagram: () => diagram, messages });
 
 const setStatus = text => { $('status').textContent = $('status').title = text; };
@@ -43,7 +44,7 @@ async function boot() {
   diagram = new Diagram($('diagram'), {
     appearance: store.appearance, ifaces: store.ifaces,
     hooks: {
-      before: () => store.checkpoint(), after: () => store.committed(),
+      before: label => store.checkpoint(label), after: () => store.committed(),
       select: sel => properties.render(sel),
       enter: el => store.navigate(m => m.enter(el)),
       portClick: variables.showPortMenu, hidePopup: variables.hideMenu,
@@ -55,6 +56,7 @@ async function boot() {
     onDelete: () => diagram.deleteSelection(),
     onOpenSubsystem: el => store.navigate(m => m.enter(el)),
   });
+  menus = createMenus({ store, getDiagram: () => diagram, messages });
   createLibrary({
     tree: $('lib-tree'), search: $('lib-search'), store,
     onAdd: (type, name, subtype) => {
@@ -289,6 +291,7 @@ $('chk-hold').addEventListener('change', ev => { store.keepPrevious = ev.target.
 document.addEventListener('keydown', ev => {
   const mod = ev.ctrlKey || ev.metaKey;
   if (mod && ev.key === 'Enter') { ev.preventDefault(); simulate(); }
+  else if (mod && ev.key === 'f' && menus) { ev.preventDefault(); menus.find(); }
   else if (mod && ev.key === 's') { ev.preventDefault(); save(); }
   else if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
   else if (mod && ev.key === 'z') { ev.preventDefault(); ev.shiftKey ? store.redo() : store.undo(); }

@@ -72,7 +72,8 @@ test('boots with the wasm core, Hopsan library and the default example', () => {
   assert.match($('status').textContent, /HopsanCore .* \(WebAssembly\) · \d+ components/);
   assert.ok($$('.lib-item').length > 300);
   assert.equal($('sel-example').options.length - 1, 22);
-  assert.equal($$('#diagram .comp').length, 20);
+  assert.equal($$('#diagram .comp:not(.textbox)').length, 20);
+  assert.equal($$('#diagram .comp.textbox').length, 2);   // the example's text boxes are editable items
   assert.equal($('in-stop').value, '3');
 });
 

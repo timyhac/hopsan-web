@@ -308,6 +308,86 @@ test('plots: units, comparing runs, importing data, Bode diagram, PNG export', {
   assert.ok(size.size > 5000, `PNG only ${size?.size} bytes`);
 });
 
+test('editing: group into subsystem, system ports, copy/paste, text box, view options, find, undo history', { skip }, async () => {
+  await page.setViewport({ width: 1440, height: 900 });
+  await openExample('models/Position Servo.hmf', 'Mass');
+  const count = () => page.$$eval('#diagram .comp:not(.textbox)', g => g.length);
+  const clickComp = async name => { const c = await center(name); await page.mouse.click(c.x, c.y); };
+  const menuItem = async (menu, label) => {
+    await page.click(menu);
+    await page.evaluate(l => [ ...document.querySelectorAll('.menu .item') ].find(i => i.textContent.includes(l)).click(), label);
+  };
+  const n0 = await count();
+
+  // Ctrl+G groups the selected Mass into a subsystem (Q-type boundary)
+  await clickComp('Mass');
+  await page.keyboard.down('Control'); await page.keyboard.press('g'); await page.keyboard.up('Control');
+  await sleep(200);
+  assert.ok(await hasComp('Subsystem') && !(await hasComp('Mass')));
+  assert.equal(await count(), n0);
+  assert.match(await simulate(), /^Simulated/);
+  // Open it, add a system port from the Edit menu, go back up: the subsystem icon has the new port
+  const portsOf = () => page.evaluate(() => [ ...document.querySelectorAll('#diagram .comp') ].find(g => g.__comp.getAttribute('name') === 'Subsystem').querySelectorAll('.port').length);
+  const portsBefore = await portsOf();
+  const s = await center('Subsystem');
+  await page.mouse.click(s.x, s.y, { count: 2 });
+  await sleep(200);
+  assert.match(await text('#breadcrumb'), /Subsystem/);
+  await menuItem('#btn-edit-menu', 'Add system port');
+  await page.click('#breadcrumb a');
+  await sleep(200);
+  assert.equal(await portsOf(), portsBefore + 1);
+  // As in Hopsan, an unconnected port is an error; undo removes it again
+  assert.match(await simulate(), /failed/);
+  assert.ok(await page.$$eval('.msg.error', m => m.some(x => /is not connected/.test(x.textContent))));
+  await page.click('#btn-undo');
+  await sleep(200);
+  // Undo returns to where the edit was made (inside the subsystem): go back up
+  if (await page.$('#breadcrumb a')) { await page.click('#breadcrumb a'); await sleep(200); }
+  assert.equal(await portsOf(), portsBefore);
+  assert.match(await simulate(), /^Simulated/);
+
+  // Copy + paste (keyboard)
+  await clickComp('Cylinder_C');
+  await page.keyboard.down('Control'); await page.keyboard.press('c'); await page.keyboard.press('v'); await page.keyboard.up('Control');
+  await sleep(200);
+  assert.ok(await hasComp('Cylinder_C_1'));
+
+  // Text box: add from the Edit menu and edit its text in the properties panel
+  await menuItem('#btn-edit-menu', 'Add text box');
+  await sleep(200);
+  assert.equal(await text('#props-title'), 'Text box');
+  await page.$eval('#props textarea', t => { t.value = 'Valve block'; t.dispatchEvent(new Event('change')); });
+  await sleep(150);
+  assert.ok(await page.$$eval('#diagram .textbox-text', t => t.some(x => x.textContent === 'Valve block')));
+
+  // View: hide signal components, then restore
+  const signals = () => page.evaluate(() => [ ...document.querySelectorAll('#diagram .comp') ].some(g => /Signal/.test(g.__comp.getAttribute('typename'))));
+  assert.ok(await signals());
+  await menuItem('#btn-view-menu', 'Signal components');
+  assert.equal(await signals(), false);
+  await menuItem('#btn-view-menu', 'Signal components');
+  assert.ok(await signals());
+
+  // Find (Ctrl+F): type, Enter selects and centres the component
+  await page.click('#diagram');
+  await page.keyboard.down('Control'); await page.keyboard.press('f'); await page.keyboard.up('Control');
+  await page.type('#find-popup input', 'relief');
+  await page.keyboard.press('Enter');
+  assert.match(await text('#props-title'), /Relief/i);
+
+  // Undo history: jump back over the text box edit, text box and paste in one go
+  await menuItem('#btn-edit-menu', 'Undo history');
+  const steps = await page.$$eval('#find-popup .item', i => i.map(x => x.textContent));
+  assert.ok(steps.length >= 4, steps.join(' | '));
+  const pasteStep = steps.findIndex(s => s.startsWith('Paste'));
+  assert.ok(pasteStep >= 0, steps.join(' | '));
+  await page.evaluate(i => document.querySelectorAll('#find-popup .item')[i].click(), pasteStep);
+  await sleep(200);
+  assert.equal(await hasComp('Cylinder_C_1'), false, `paste undone (history: ${steps.join(' | ')})`);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/editing.png' });
+});
+
 test('no browser console errors', { skip }, () => {
   assert.deepEqual(consoleErrors, []);
 });

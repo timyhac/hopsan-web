@@ -2,6 +2,7 @@
 import { h } from '../dom.js';
 import { markdown, renderEquations } from '../markdown.js';
 import { appearanceOf } from '../model.js';
+import * as editing from '../editing.js';
 
 const SHORTCUTS = [
   [ 'Add', 'drag from the library (or double-click it)' ], [ 'Connect', 'drag from a port to another port' ],
@@ -57,7 +58,7 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
     const nameInput = h('input', {
       value: name,
       onChange: () => {
-        const n = store.edit(() => m.rename(el, nameInput.value));
+        const n = store.edit(() => (el.tagName === 'systemport' ? editing.renameSystemPort(m, el, nameInput.value) : m.rename(el, nameInput.value)), 'Rename');
         nameInput.value = title.textContent = n;
       },
     });
@@ -81,6 +82,7 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
         commit: v => m.setParam(el, d.name, v, { unit: d.unit, type: d.type }),
       })));
     });
+    if (el.tagName === 'component') nodes.push(portPositions(el, app, iface));
     if (app?.help) {
       const help = h('div', { class: 'help' }, 'Loading help…');
       fetch(app.help).then(r => r.ok ? r.text() : '')
@@ -89,6 +91,37 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
       nodes.push(help);
     }
     return nodes;
+  }
+
+  /** Port positions on the icon (HopsanGUI's Move Ports): x, y as fractions of the icon, angle in degrees */
+  function portPositions(el, app, iface) {
+    const own = editing.portOverrides(el);
+    const names = iface ? iface.ports.map(p => p.name) : Object.keys(app?.ports || {});
+    const box = h('details', { class: 'ports-section' }, h('summary', null, 'Port positions'),
+      h('div', { class: 'prow head' }, h('span', null, 'port'), h('span', null, 'x · y · angle'), h('span')),
+      names.map(name => {
+        const p = own[name] || app?.ports?.[name] || { x: 0.5, y: 0, a: 270 };
+        const inputs = [ p.x, p.y, p.a ].map(v => h('input', { value: String(+(+v).toFixed(4)), class: 'port-num' }));
+        const commit = () => {
+          const [ x, y, a ] = inputs.map(i => parseFloat(i.value));
+          if (![ x, y, a ].every(Number.isFinite)) return;
+          store.edit(() => editing.setPortOverride(store.model, el, name, { x, y, a }), 'Move port');
+        };
+        for (const i of inputs) i.addEventListener('change', commit);
+        return h('div', { class: 'prow port-row' + (own[name] ? ' moved' : '') }, h('label', null, name), h('span', { class: 'port-inputs' }, inputs), h('span'));
+      }));
+    return box;
+  }
+
+  function textBoxView(el) {
+    const t = editing.textBox(el);
+    title.textContent = 'Text box';
+    const update = (props, label = 'Edit text box') => store.edit(() => editing.setTextBox(el, props), label);
+    return [
+      field('Text', h('textarea', { rows: 5, value: t.text, onChange: ev => update({ text: ev.target.value }) })),
+      field('Text colour', h('input', { type: 'color', value: t.color.length === 7 ? t.color : '#333333', onChange: ev => update({ color: ev.target.value }) })),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: t.border, onChange: ev => update({ border: ev.target.checked }) }), ' Border'),
+    ];
   }
 
   function modelView() {
@@ -117,7 +150,10 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
     current = sel;
     let nodes;
     if (sel.conn) nodes = connectionView(sel.conn);
-    else if (sel.comps.size === 1) nodes = componentView([ ...sel.comps ][0]);
+    else if (sel.comps.size === 1) {
+      const el = [ ...sel.comps ][0];
+      nodes = el.tagName === 'textboxwidget' ? textBoxView(el) : componentView(el);
+    }
     else if (sel.comps.size > 1) {
       title.textContent = `${sel.comps.size} components selected`;
       nodes = [ h('p', { class: 'hint' }, 'R rotate · F flip · Del delete · Ctrl+D duplicate') ];

@@ -219,3 +219,21 @@ input.invalid { border-color: var(--danger); background: #fff3f2; }
 .freq-popup .frow select { min-width: 0; }
 .freq-popup .buttons { display: flex; gap: 6px; justify-content: flex-end; }
 .unit-select { font-size: 12px; padding: 0 2px; border-radius: 3px; }
+
+/* ---------- editing ---------- */
+.menu { min-width: 240px; z-index: 40; }
+.menu .item.disabled { color: var(--muted); opacity: .5; cursor: default; }
+.menu .item.disabled:hover { background: none; }
+.menu .sep, .popup .sep { height: 1px; background: var(--line); margin: 3px 4px; }
+.popup .key { color: var(--muted); font-size: 11px; }
+.find-popup { left: 50%; top: 12px; transform: translateX(-50%); width: min(360px, 90%); max-height: 70%; overflow: auto; }
+.find-popup .search { width: calc(100% - 8px); margin: 4px; }
+.port.unconnected { stroke: var(--danger); stroke-width: 1.5; }
+.textbox-text { font-size: 12px; pointer-events: none; }
+.comp.textbox .icon { cursor: move; }
+.ports-section { margin-top: 10px; }
+.ports-section summary { cursor: pointer; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.port-row.moved label { font-weight: 600; }
+.port-inputs { display: flex; gap: 2px; grid-column: span 2; }
+.port-num { width: 33% !important; text-align: right; padding: 2px 3px; }
+.prow.head { color: var(--muted); font-size: 11px; }
