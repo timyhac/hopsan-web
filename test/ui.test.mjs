@@ -76,11 +76,13 @@ test('boots with the wasm core, Hopsan library and the default example', () => {
   assert.equal($('in-stop').value, '3');
 });
 
-test('simulating lists variables and auto-plots positions', async () => {
+test('simulating lists variables and auto-plots the model\'s sensor output', async () => {
   await simulate();
   assert.match($('status').textContent, /^Simulated 3 s .* 168 variables/);
   assert.ok($$('#var-tree details').length > 5);
-  assert.ok($$('.legend .entry').some(e => e.textContent.includes('Mass.P2.Position')));
+  const legend = $$('.legend .entry').map(e => e.textContent);
+  assert.ok(legend.some(t => t.includes('Position_Sensor.out.Value')), legend.join(' | '));
+  assert.ok(!legend.some(t => t.includes('Mass.P1.Position')), 'mirrored duplicate positions are not auto-plotted');
 });
 
 test('parameter edits and renames are undoable', () => {

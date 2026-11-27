@@ -222,7 +222,7 @@ export class PlotArea {
     for (const t of ticks(t0, t1, Math.max(2, Math.floor(pw / 80)))) {
       const px = Math.round(X(t)) + .5;
       g.beginPath(); g.moveTo(px, m.t); g.lineTo(px, m.t + ph); g.stroke();
-      g.fillText(fmt(t), px, m.t + ph + 5);
+      if (px < m.l + pw - 32) g.fillText(fmt(t), px, m.t + ph + 5);   // leave room for the "t [s]" label
     }
     g.strokeStyle = '#b9c0ca';
     g.strokeRect(m.l + .5, m.t + .5, pw, ph);

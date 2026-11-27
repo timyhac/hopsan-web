@@ -26,6 +26,8 @@ const EMPTY_MODEL = `<?xml version="1.0" encoding="UTF-8"?>
 const kids = (el, tag) => el ? [ ...el.children ].filter(c => c.tagName === tag) : [];
 const kid = (el, tag) => kids(el, tag)[0] || null;
 const DEFAULT_CORE_VERSION = '2.0.0';
+// Names HopsanCore reserves in every system (ComponentSystem.cpp)
+const RESERVED_NAMES = [ 'self', 'Time', 'time', 'Frequency', 'frequency' ];
 
 export class HopsanModel {
   static coreVersion = DEFAULT_CORE_VERSION;
@@ -125,7 +127,7 @@ export class HopsanModel {
 
   uniqueName(base, sys = this.system) {
     const clean = (base || 'Component').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'Component';
-    const taken = new Set(this.components(sys).map(e => e.getAttribute('name')));
+    const taken = new Set([ ...RESERVED_NAMES, ...this.components(sys).map(e => e.getAttribute('name')) ]);
     if (!taken.has(clean)) return clean;
     for (let i = 1; ; i++) if (!taken.has(`${clean}_${i}`)) return `${clean}_${i}`;
   }
@@ -162,15 +164,31 @@ export class HopsanModel {
     return el;
   }
 
-  rename(el, newName) {
+  rename(el, newName, sys = this.system) {
     const old = el.getAttribute('name');
-    const name = this.uniqueName(newName);
+    const name = this.uniqueName(newName, sys);
     if (name === old) return old;
     el.setAttribute('name', name);
-    for (const c of this.connections()) {
+    for (const c of this.connections(sys)) {
       for (const end of [ 'start', 'end' ]) if (c.getAttribute(end + 'component') === old) c.setAttribute(end + 'component', name);
     }
     return name;
+  }
+
+  /**
+   * HopsanCore reserves some names (e.g. "Time") and silently renames clashing components on load,
+   * which breaks their connections. Older models use them, so rename here (connections included).
+   * Returns [{from, to}] for each rename.
+   */
+  fixReservedNames() {
+    const renamed = [];
+    for (const sys of [ this.root, ...this.root.querySelectorAll('system') ]) {
+      for (const el of this.components(sys)) {
+        const name = el.getAttribute('name');
+        if (RESERVED_NAMES.includes(name)) renamed.push({ from: name, to: this.rename(el, name, sys) });
+      }
+    }
+    return renamed;
   }
 
   remove(el) {

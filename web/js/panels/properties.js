@@ -1,6 +1,6 @@
 // Property panel: the selected component's parameters (with Hopsan help), a connection, or the model.
 import { h } from '../dom.js';
-import { markdown } from '../markdown.js';
+import { markdown, renderEquations } from '../markdown.js';
 
 const SHORTCUTS = [
   [ 'Add', 'drag from the library (or double-click it)' ], [ 'Connect', 'drag from a port to another port' ],
@@ -62,7 +62,7 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
     });
     const nodes = [
       field('Name', nameInput),
-      h('div', { class: 'type' }, `${app?.name || type} · ${type}${iface ? ` · ${iface.cqs}-type` : ''}`),
+      h('div', { class: 'type' }, `${app?.name || type} · ${type}${/^[CQS]$/.test(iface?.cqs) ? ` · ${iface.cqs}-type` : ''}`),
       el.tagName === 'system' && h('button', { onClick: () => onOpenSubsystem(el) }, 'Open subsystem'),
     ];
     if (el.tagName === 'systemport') return nodes;
@@ -83,7 +83,7 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
     if (app?.help) {
       const help = h('div', { class: 'help' }, 'Loading help…');
       fetch(app.help).then(r => r.ok ? r.text() : '')
-        .then(md => { help.innerHTML = markdown(md, app.help.replace(/[^/]*$/, '')); })
+        .then(md => { help.innerHTML = markdown(md, app.help.replace(/[^/]*$/, '')); renderEquations(help); })
         .catch(() => help.remove());
       nodes.push(help);
     }

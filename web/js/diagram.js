@@ -32,6 +32,12 @@ export class Diagram {
     this.tooltip = Object.assign(document.createElement('div'), { className: 'tooltip' });
     document.body.appendChild(this.tooltip);
     this.bindEvents();
+    // Re-fit when the diagram area is resized (window resize, phone rotation), unless the user
+    // has zoomed or panned since the last fit.
+    this.userView = false;
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => { if (this.model && !this.userView) this.fit(); }).observe(svg);
+    }
   }
 
   setModel(model, { fit = true } = {}) {
@@ -217,6 +223,7 @@ export class Diagram {
     const x1 = Math.max(...boxes.map(b => b.x + b.width)), y1 = Math.max(...boxes.map(b => b.y + b.height));
     const k = Math.min(2, Math.max(0.1, Math.min((rect.width - 60) / (x1 - x0 || 1), (rect.height - 60) / (y1 - y0 || 1))));
     this.view = { k, x: rect.width / 2 - k * (x0 + x1) / 2, y: rect.height / 2 - k * (y0 + y1) / 2 };
+    this.userView = false;
     this.applyView();
   }
 
@@ -249,6 +256,11 @@ export class Diagram {
     const iface = this.ifaces[type];
     if (!iface) return;
     const p = this.toScene({ clientX, clientY });
+    // Step aside from components already at this spot (e.g. repeated double-click adds)
+    while (this.model.components().some(c => { const q = this.model.pose(c); return Math.abs(q.x - p.x) < 15 && Math.abs(q.y - p.y) < 15; })) {
+      p.x += 40;
+      p.y += 30;
+    }
     let compEl;
     this.change('Add ' + displayName, () => { compEl = this.model.addComponent(iface, displayName, p.x, p.y); });
     this.render();
@@ -308,10 +320,29 @@ export class Diagram {
   bindEvents() {
     const svg = this.svg;
     let drag = null;
+    // Two-finger pinch zoom (touch screens)
+    const touches = new Map();
+    let pinch = null;
+    const pinchGeometry = () => {
+      const [ a, b ] = touches.values(), r = svg.getBoundingClientRect();
+      return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top } };
+    };
 
     svg.addEventListener('pointerdown', ev => {
       svg.focus();
       this.hidePopup();
+      if (ev.pointerType === 'touch') {
+        touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (touches.size === 2) {   // second finger: abandon any one-finger drag and start pinching
+          drag?.line?.remove();
+          drag?.rect?.remove();
+          if (drag?.kind === 'move' && drag.moved) this.hooks.after('Move');
+          drag = null;
+          svg.classList.remove('panning', 'wiring');
+          pinch = { ...pinchGeometry(), ...this.view };
+          return;
+        }
+      }
       const pt = this.toScene(ev);
       const t = ev.target;
       svg.setPointerCapture(ev.pointerId);
@@ -340,7 +371,9 @@ export class Diagram {
         } else if (!this.sel.comps.has(compEl)) {
           this.select([ compEl ]);
         }
-        drag = { kind: 'move', start: pt, moved: false, orig: [ ...this.sel.comps ].map(c => [ c, this.model.pose(c) ]) };
+        // A plain click (no drag) on one item of a multi-selection narrows the selection to it
+        const collapseTo = !(ev.ctrlKey || ev.metaKey || ev.shiftKey) && this.sel.comps.size > 1 ? compEl : null;
+        drag = { kind: 'move', start: pt, moved: false, collapseTo, orig: [ ...this.sel.comps ].map(c => [ c, this.model.pose(c) ]) };
         return;
       }
       if (t.__conn) {
@@ -356,11 +389,23 @@ export class Diagram {
     });
 
     svg.addEventListener('pointermove', ev => {
+      if (touches.has(ev.pointerId)) touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pinch && touches.size === 2) {
+        const g = pinchGeometry();
+        const k = Math.min(5, Math.max(0.05, pinch.k * g.dist / pinch.dist));
+        // keep the scene point that was under the fingers' midpoint under the new midpoint
+        const sx = (pinch.mid.x - pinch.x) / pinch.k, sy = (pinch.mid.y - pinch.y) / pinch.k;
+        this.view = { k, x: g.mid.x - sx * k, y: g.mid.y - sy * k };
+        this.userView = true;
+        this.applyView();
+        return;
+      }
       if (!drag) { this.hover(ev); return; }
       const pt = this.toScene(ev);
       if (drag.kind === 'pan') {
         if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 3) drag.clickClear = false;
         this.view.x = drag.vx + ev.clientX - drag.sx;
+        this.userView = true;
         this.view.y = drag.vy + ev.clientY - drag.sy;
         this.applyView();
       } else if (drag.kind === 'move') {
@@ -387,12 +432,15 @@ export class Diagram {
     });
 
     const finish = ev => {
+      touches.delete(ev.pointerId);
+      if (touches.size < 2) pinch = null;
       if (!drag) return;
       const d = drag;
       drag = null;
       svg.classList.remove('panning', 'wiring');
       if (d.kind === 'pan' && d.clickClear) this.select();
       if (d.kind === 'move' && d.moved) { this.hooks.after('Move'); this.render(); }
+      if (d.kind === 'move' && !d.moved && d.collapseTo) this.select([ d.collapseTo ]);
       if (d.kind === 'wire') {
         d.line.remove();
         const target = d.moved ? this.nearestPort(this.toScene(ev), d.from) : null;
@@ -415,7 +463,9 @@ export class Diagram {
     svg.addEventListener('pointercancel', finish);
 
     svg.addEventListener('dblclick', ev => {
-      const compG = ev.target.closest('.comp');
+      // Pointer capture retargets dblclick to the <svg>, so look up what is under the pointer
+      const hit = document.elementFromPoint?.(ev.clientX, ev.clientY) || ev.target;
+      const compG = hit.closest?.('.comp');
       if (compG && compG.__comp.tagName === 'system') this.hooks.enter(compG.__comp);
     });
 
@@ -427,6 +477,7 @@ export class Diagram {
       this.view.x = mx - (mx - this.view.x) * k / this.view.k;
       this.view.y = my - (my - this.view.y) * k / this.view.k;
       this.view.k = k;
+      this.userView = true;
       this.applyView();
     }, { passive: false });
 
@@ -462,7 +513,8 @@ export class Diagram {
       text = `${it.info.name}.${p.name}\n${ip?.nodeType ?? ''} ${ip?.portType ?? ''}${ip?.description ? '\n' + ip.description : ''}`;
     } else if (t.closest?.('.comp')) {
       const it = this.items.get(t.closest('.comp').__comp);
-      text = `${it.info.name}\n${it.info.type}${it.info.iface ? ` (${it.info.iface.cqs}-type)` : ''}`;
+      const cqs = it.info.iface?.cqs;
+      text = `${it.info.name}\n${it.info.type}${/^[CQS]$/.test(cqs) ? ` (${cqs}-type)` : ''}`;
     }
     if (!text) { this.tooltip.style.display = 'none'; return; }
     this.tooltip.textContent = text;

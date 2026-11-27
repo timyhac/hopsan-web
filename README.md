@@ -54,7 +54,7 @@ built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
 | `web/js/simclient.js`, `worker.js` | Simulation Web Worker and its main-thread client |
 | `web/js/panels/` | Library, properties, variables and messages panels |
 | `web/js/app.js`, `dom.js` | Bootstrap and wiring; `h()` element helper |
-| `test/` | `npm test`: wasm core, editor model, and the full UI driven in jsdom |
+| `test/` | `npm test`: see [Tests](#tests) |
 
 ## Rebuilding the engine
 
@@ -105,9 +105,36 @@ nor the `hopsan-src` submodule. After changing `hopsan-src/` or `wasm/`, rebuild
   page's *about* link.
 - This project's own code has no licence file yet.
 
+## How faithful is it?
+
+The engine is unmodified HopsanCore 2.24.4, and the results have been checked against desktop Hopsan:
+- **Against native HopsanCLI 2.24.4**, run in Linux on the same 18 example models: 4073 of 4139 logged
+  variables are identical to its 7-digit output, and the remaining 66 differ by at most 0.0011%.
+  All 66 are in the In-Line Axial Piston Machine model.
+- **Against Hopsan's own validation suite** (`hopsan-src/Models/*Validations`, reference results
+  recorded with HopsanCLI): all 36 models pass Hopsan's 1% criterion. This runs in `npm test` and CI.
+
+Four of Hopsan's examples name a component `Time`, a name HopsanCore reserves. Native HopsanCLI
+refuses to load them. The web version renames such components on load (connections included) and
+says so in *Messages*.
+
+## Tests
+
+`npm test` runs five suites:
+
+| Suite | What it covers |
+|---|---|
+| `smoke` | The wasm core and all bundled examples |
+| `model` | Editing `.hmf` files and diagram geometry |
+| `ui` | The whole UI, simulated in jsdom against the real engine |
+| `validation` | Hopsan's validation suite; needs the `hopsan-src` submodule |
+| `browser` | Real Firefox: mouse and touch input, layout at window widths from phone to desktop, console errors. Skipped if Firefox isn't found; set `FIREFOX_PATH` to point at one. |
+
 ## Known limitations
 
 - The wasm build has no external component libraries, FMUs or multithreaded simulation.
+- Subsystems stored as separate `.hmf` files (`external_path`) don't load. The browser has no folder
+  to read them from.
 - About 1.5% of ports (ones Hopsan auto-places because the appearance file doesn't position them)
   are drawn at slightly different positions than in HopsanGUI. Connections still attach correctly.
 - No component animation, optimization or sensitivity-analysis tools (these are HopsanGUI features).

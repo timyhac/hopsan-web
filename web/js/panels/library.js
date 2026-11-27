@@ -4,6 +4,7 @@ import { h, section } from '../dom.js';
 const ORDER = [ 'Hydraulic', 'Mechanic', 'Signal', 'Electric', 'Pneumatic', 'Connectivity', 'Special', 'Experimental', 'Obsolete' ];
 const rank = top => (ORDER.indexOf(top) + 1) || 99;
 const byKey = ([ a ], [ b ]) => a.localeCompare(b);
+const tapToAdd = ev => ev.pointerType === 'touch' || !!window.matchMedia?.('(max-width: 900px)').matches;
 
 /** onAdd(type, displayName): add at the centre of the diagram */
 export function createLibrary({ tree, search, store, onAdd }) {
@@ -15,7 +16,9 @@ export function createLibrary({ tree, search, store, onAdd }) {
         ev.dataTransfer.setData('application/x-hopsan-component', JSON.stringify({ type: a.type, name: a.name }));
         ev.dataTransfer.effectAllowed = 'copy';
       },
-      onDblClick: () => onAdd(a.type, a.name),
+      // Touch / narrow screens: a tap adds (drag-and-drop does not work with touch); otherwise double-click
+      onClick: ev => { if (tapToAdd(ev)) onAdd(a.type, a.name); },
+      onDblClick: ev => { if (!tapToAdd(ev)) onAdd(a.type, a.name); },
     }, icon && h('img', { src: icon.path, alt: '', loading: 'lazy' }), h('span', null, a.name));
   };
 

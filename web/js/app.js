@@ -53,13 +53,14 @@ async function boot() {
     onAdd: (type, name) => {
       const r = $('diagram').getBoundingClientRect();
       diagram.addComponent(type, name, r.left + r.width / 2, r.top + r.height / 2);
+      document.body.classList.remove('show-library');
     },
   }).render();
   $('sel-example').append(...examples.map(ex => h('option', { value: ex.file, title: ex.description }, ex.name)));
   setStatus(`HopsanCore ${core.version} (WebAssembly) · ${core.library.length} components`);
 
   const saved = store.saved();
-  if (saved) store.open(saved, { keepPlots: true });
+  if (saved) store.open(withReservedNamesFixed(saved), { keepPlots: true });
   else await loadExample(DEFAULT_EXAMPLE);
   try { plots.setState(JSON.parse(storage.get(PLOT_KEY) || '[]')); } catch { /* ignore corrupt plot state */ }
 }
@@ -90,8 +91,19 @@ function renderBreadcrumb() {
 }
 
 // ---------------- opening models ----------------
+/** Parse .hmf text, renaming components that use names HopsanCore reserves (e.g. "Time"). */
+const parseModel = xml => withReservedNamesFixed(new HopsanModel(xml));
+function withReservedNamesFixed(model) {
+  const renamed = model.fixReservedNames();
+  if (renamed.length) {
+    const list = renamed.map(r => `"${r.from}" to "${r.to}"`).join(', ');
+    messages.add([ { type: 'warning', text: `Renamed ${list}: HopsanCore reserves these names, so they would break the model's connections.` } ]);
+  }
+  return model;
+}
+
 async function loadExample(file) {
-  const model = new HopsanModel(await fetch(file).then(r => r.text()));
+  const model = parseModel(await fetch(file).then(r => r.text()));
   await sim.addFiles(await sidecarFiles(model, file.replace(/[^/]*$/, '')));
   store.open(model, { fileName: file.split('/').pop() });
   messages.add([ { type: 'info', text: `Opened example "${model.name}"` } ], true);
@@ -117,7 +129,7 @@ async function openFiles(files) {
   }
   if (!hmf) return;
   try {
-    store.open(new HopsanModel(await hmf.text()), { fileName: hmf.name });
+    store.open(parseModel(await hmf.text()), { fileName: hmf.name });
     messages.info(`Opened ${hmf.name}`);
   } catch (e) {
     messages.error(`${hmf.name}: ${e.message}`);
@@ -179,9 +191,12 @@ async function simulate() {
   }
 }
 
-/** First simulation of a model: plot its aliased variables, or a sensible default. */
+/** First simulation of a model: plot its aliases, else its top-level sensor outputs, else a common quantity. */
 function autoPlot(res) {
+  const sensors = new Set(store.model.components(store.model.root)
+    .filter(el => /Sensor|Transducer/.test(el.getAttribute('typename'))).map(el => el.getAttribute('name')));
   let pick = res.vars.filter(v => v.alias);
+  if (!pick.length) pick = res.vars.filter(v => sensors.has(v.path.split('#')[0]) && v.path.endsWith('#out#Value'));
   for (const q of [ 'Position', 'Pressure', 'Angle', 'Velocity', 'Value' ]) {
     if (pick.length) break;
     pick = res.vars.filter(v => v.path.endsWith('#' + q) && !v.path.includes('|'));
@@ -226,7 +241,7 @@ const actions = {
   'btn-csv': () => { const csv = plots.csv(); if (csv) download(`${store.model.name}.csv`, csv, 'text/csv'); },
   'btn-apply-source': () => {
     try {
-      store.replace(new HopsanModel($('source').value));
+      store.replace(parseModel($('source').value));
       messages.info('Applied edited model source.');
       showTab('diagram');
     } catch (e) {
@@ -235,6 +250,15 @@ const actions = {
   },
 };
 for (const [ id, fn ] of Object.entries(actions)) $(id).addEventListener('click', fn);
+
+// Narrow screens: the library and properties panels are slide-out drawers
+const toggleDrawer = (show, hide) => () => {
+  document.body.classList.toggle(show);
+  document.body.classList.remove(hide);
+};
+$('btn-show-library').addEventListener('click', toggleDrawer('show-library', 'show-props'));
+$('btn-show-props').addEventListener('click', toggleDrawer('show-props', 'show-library'));
+$('drawer-backdrop').addEventListener('click', () => document.body.classList.remove('show-library', 'show-props'));
 
 $('file-open').multiple = true;
 $('file-open').addEventListener('change', ev => {

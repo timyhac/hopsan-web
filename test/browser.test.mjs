@@ -1,0 +1,154 @@
+// End-to-end checks in a real Firefox (installed browser, driven by puppeteer-core over WebDriver BiDi).
+// Covers what jsdom cannot: real mouse/touch event behaviour, layout at different window widths.
+// Skipped when no Firefox is found (set FIREFOX_PATH to point at one).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { spawn, execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const firefox = [ process.env.FIREFOX_PATH, 'C:/Program Files/Mozilla Firefox/firefox.exe', '/usr/bin/firefox', '/Applications/Firefox.app/Contents/MacOS/firefox',
+  (() => { try { return execSync('command -v firefox', { stdio: [ 'ignore', 'pipe', 'ignore' ] }).toString().trim(); } catch { return null; } })(),
+].find(p => p && existsSync(p));
+const skip = !firefox && 'Firefox not found (set FIREFOX_PATH)';
+
+let server, browser, page, base;
+const consoleErrors = [];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+before(async () => {
+  if (skip) return;
+  const port = 8100 + Math.floor(Math.random() * 800);
+  server = spawn(process.execPath, [ fileURLToPath(new URL('../server.js', import.meta.url)), String(port) ], { stdio: [ 'ignore', 'pipe', 'inherit' ] });
+  await new Promise((resolve, reject) => {
+    server.stdout.on('data', d => /running at/.test(d) && resolve());
+    server.on('exit', code => reject(new Error(`server exited (${code})`)));
+  });
+  base = `http://localhost:${port}/`;
+  const puppeteer = (await import('puppeteer-core')).default;
+  browser = await puppeteer.launch({ browser: 'firefox', executablePath: firefox, headless: true });
+  page = await browser.newPage();
+  page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+  page.on('pageerror', e => consoleErrors.push(e.message));
+  page.on('dialog', d => d.accept());
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.goto(base, { waitUntil: 'load' });
+  await page.waitForFunction(() => /components/.test(document.getElementById('status').textContent)
+    && document.querySelectorAll('#diagram .comp').length, { timeout: 60000 });
+});
+after(async () => {
+  await browser?.close();
+  server?.kill();
+});
+
+// ---- helpers (evaluated in the page) ----
+const center = name => page.evaluate(n => {
+  const g = [ ...document.querySelectorAll('#diagram .comp') ].find(g => g.__comp.getAttribute('name') === n);
+  const r = g.querySelector('[data-comp]').getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}, name);
+const text = sel => page.$eval(sel, e => e.textContent.trim());
+const hasComp = name => page.evaluate(n => [ ...document.querySelectorAll('#diagram .comp') ].some(g => g.__comp.getAttribute('name') === n), name);
+async function openExample(file, waitFor) {
+  await page.select('#sel-example', file);
+  await page.waitForFunction(n => [ ...document.querySelectorAll('#diagram .comp') ].some(g => g.__comp.getAttribute('name') === n), { timeout: 30000 }, waitFor);
+  await sleep(300);
+}
+async function simulate() {
+  await page.evaluate(() => { document.getElementById('status').textContent = '...'; });
+  await page.click('#btn-sim');
+  await page.waitForFunction(() => /^Simulat(ed|ion)/.test(document.getElementById('status').textContent), { timeout: 60000 });
+  return text('#status');
+}
+
+test('loads and simulates the default example', { skip }, async () => {
+  assert.match(await simulate(), /^Simulated 3 s .* 168 variables/);
+});
+
+test('Simulate button stays on screen at common window widths', { skip }, async () => {
+  for (const [ width, height ] of [ [ 1440, 900 ], [ 1280, 800 ], [ 1024, 700 ], [ 768, 1024 ], [ 390, 844 ] ]) {
+    await page.setViewport({ width, height });
+    await sleep(250);
+    const box = await page.$eval('#btn-sim', b => { const r = b.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+    assert.ok(box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height, `Simulate button off screen at ${width}x${height}: ${JSON.stringify(box)}`);
+    const diagram = await page.$eval('#diagram', d => d.getBoundingClientRect().width);
+    assert.ok(diagram > width * 0.4, `diagram only ${diagram}px wide at ${width}px`);
+  }
+  await page.setViewport({ width: 1440, height: 900 });
+  await sleep(250);
+});
+
+test('double-clicking a subsystem opens it', { skip }, async () => {
+  await openExample('models/Sub System Example.hmf', 'Servo1');
+  const c = await center('Servo1');
+  await page.mouse.click(c.x, c.y, { count: 2 });
+  await sleep(300);
+  assert.equal(await text('#breadcrumb'), 'Sub_System_Example › Servo1');
+  await page.click('#breadcrumb a');
+  await sleep(200);
+  assert.ok(await hasComp('Servo1'));
+});
+
+test('a plain click inside a multi-selection selects just that component', { skip }, async () => {
+  await openExample('models/Position Servo.hmf', 'Mass');
+  const m = await center('Mass'), c = await center('Cylinder_C');
+  await page.mouse.click(m.x, m.y);
+  await page.keyboard.down('Control');
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.up('Control');
+  assert.equal(await text('#props-title'), '2 components selected');
+  await page.mouse.click(m.x, m.y);
+  await sleep(150);
+  assert.equal(await text('#props-title'), 'Mass');
+});
+
+test('component help hides Hopsan markup comments', { skip }, async () => {
+  const m = await center('Mass');
+  await page.mouse.click(m.x, m.y);
+  await page.waitForFunction(() => document.querySelector('.help') && !/Loading help/.test(document.querySelector('.help').textContent), { timeout: 10000 });
+  const help = await text('.help');
+  assert.ok(help.length > 50, 'help is empty');
+  assert.ok(!/<!--|EQUATION|EQREF/.test(help), 'raw help markup visible');
+  // The Mass help page has 6 equations, typeset with KaTeX (as in HopsanGUI)
+  assert.equal(await page.$$eval('.help .equation', e => e.length), 6);
+  await page.waitForFunction(() => [ ...document.querySelectorAll('.help .equation') ].every(e => e.querySelector('.katex')), { timeout: 15000 });
+});
+
+test('models using names HopsanCore reserves ("Time") are repaired on load', { skip }, async () => {
+  await openExample('models/1D_Lookup_Table.hmf', 'Time_1');
+  assert.ok(await page.$$eval('.msg.warning', m => m.some(x => /Renamed "Time" to "Time_1"/.test(x.textContent))));
+  const before = await page.$$eval('.msg', m => m.length);
+  assert.match(await simulate(), /^Simulated/);
+  const errors = await page.$$eval('.msg', (m, n) => m.slice(n).filter(x => /error|fatal/.test(x.className)).map(x => x.textContent), before);
+  assert.deepEqual(errors, []);
+});
+
+test('narrow screens: drawers open and close; tapping a library item adds it', { skip }, async () => {
+  await page.setViewport({ width: 390, height: 844 });
+  await sleep(300);
+  await page.click('#btn-new');
+  await sleep(300);
+  const libraryShown = () => page.$eval('.library', el => { const r = el.getBoundingClientRect(); return r.right > 10; });
+  assert.equal(await libraryShown(), false, 'library drawer should start hidden');
+  await page.click('#btn-show-library');
+  await sleep(350);
+  assert.equal(await libraryShown(), true, 'library drawer did not open');
+  await page.type('#lib-search', 'laminar');
+  await sleep(200);
+  const item = await page.evaluateHandle(() => [ ...document.querySelectorAll('.lib-item') ].find(i => i.title.startsWith('HydraulicLaminarOrifice\n')));
+  await item.asElement().click();
+  await sleep(400);
+  assert.equal(await page.$$eval('#diagram .comp', g => g.length), 1, 'tap did not add the component');
+  assert.equal(await libraryShown(), false, 'library drawer should close after adding');
+  await page.click('#btn-show-props');
+  await sleep(350);
+  assert.ok(await page.$eval('.props', el => el.getBoundingClientRect().left < 390), 'properties drawer did not open');
+  await page.mouse.click(20, 420);   // tap the uncovered strip of backdrop beside the drawer
+  await sleep(350);
+  assert.ok(await page.$eval('.props', el => el.getBoundingClientRect().left >= 389), 'backdrop did not close the drawer');
+  await page.setViewport({ width: 1440, height: 900 });
+});
+
+test('no browser console errors', { skip }, () => {
+  assert.deepEqual(consoleErrors, []);
+});
