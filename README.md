@@ -84,14 +84,16 @@ that, editing only the binding relinks in about 20 s.
 
 ## Deploying the website
 
-The site is the static `web/` folder, published to the `gh-pages` branch (GitHub Pages serves that
-branch). After committing changes to `main`:
+The site is the static `web/` folder. Every push to `main` runs the
+[Deploy to GitHub Pages](.github/workflows/pages.yml) workflow:
+1. Install dependencies and run `npm test`.
+2. If the tests pass, publish `web/` to GitHub Pages.
 
-```sh
-npm run deploy             # git subtree push --prefix web origin gh-pages
-```
+You can also start it by hand from the repository's *Actions* tab.
 
-The compiled wasm is committed, so deploying doesn't need Emscripten.
+The compiled wasm and synced Hopsan assets are committed, so the workflow needs neither Emscripten
+nor the `hopsan-src` submodule. After changing `hopsan-src/` or `wasm/`, rebuild locally
+(`npm run build`) and commit the updated `web/` files.
 
 ## Licensing
 
