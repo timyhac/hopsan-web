@@ -9,6 +9,7 @@ import { createLibrary } from './panels/library.js';
 import { createMessages } from './panels/messages.js';
 import { createProperties } from './panels/properties.js';
 import { createVariables } from './panels/variables.js';
+import { createAnimationBar } from './panels/animationbar.js';
 
 const PLOT_KEY = 'hopsan-web:plots';
 const DEFAULT_EXAMPLE = 'models/Position Servo.hmf';
@@ -18,6 +19,7 @@ const plots = new PlotArea($('plots'), { onChange: () => storage.set(PLOT_KEY, J
 const messages = createMessages({ box: $('messages'), badge: $('msg-count'), reveal: () => showBottomTab('messages') });
 const variables = createVariables({ tree: $('var-tree'), search: $('var-search'), menu: $('port-menu'), view: $('view-diagram'), store, plots });
 let diagram, properties;
+const animation = createAnimationBar({ store, getDiagram: () => diagram, messages });
 
 const setStatus = text => { $('status').textContent = $('status').title = text; };
 const sourceVisible = () => !$('view-source').hidden;
@@ -236,6 +238,7 @@ const actions = {
   'btn-flip': () => diagram.flipSelection(),
   'btn-delete': () => diagram.deleteSelection(),
   'btn-fit': () => diagram.fit(),
+  'btn-animate': () => (animation.active ? animation.stop() : animation.start()),
   'btn-add-subplot': () => plots.addSubplot(),
   'btn-clear-plot': () => plots.clear(),
   'btn-csv': () => { const csv = plots.csv(); if (csv) download(`${store.model.name}.csv`, csv, 'text/csv'); },

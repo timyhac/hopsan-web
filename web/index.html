@@ -53,11 +53,20 @@
           <button id="btn-flip" title="Flip selection (F)">&#8646;</button>
           <button id="btn-delete" title="Delete selection (Del)">&#10005;</button>
           <button id="btn-fit" title="Zoom to fit (Home)">&#9974;</button>
+          <button id="btn-animate" title="Animate the last simulation on the diagram">Animate</button>
         </div>
       </div>
       <div class="view" id="view-diagram">
         <svg id="diagram" tabindex="0"></svg>
         <div id="port-menu" class="popup" hidden></div>
+        <div id="anim-bar" class="anim-bar" hidden>
+          <button id="anim-rewind" title="Back to the start">&#9198;</button>
+          <button id="anim-play" title="Play / pause">&#9654;</button>
+          <input id="anim-slider" type="range" min="0" max="0" value="0" title="Time">
+          <span id="anim-time" class="anim-time">0 s</span>
+          <label title="Simulated seconds per real second">Speed <input id="anim-speed" class="num" value="1"></label>
+          <button id="anim-exit">Exit animation</button>
+        </div>
       </div>
       <div class="view" id="view-source" hidden>
         <div class="source-bar">

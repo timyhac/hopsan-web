@@ -101,7 +101,9 @@ export class Diagram {
     for (const [ compEl, it ] of this.items) {
       if (it.info.name !== compName) continue;
       const port = it.info.ports.find(p => p.name === portName);
-      if (port) return { compEl, info: it.info, port, pos: this.portScene(compEl, it.info, port) };
+      // During animation, ports on moving parts follow them (Animator sets portOverride)
+      const moved = this.portOverride?.get(compName + '\u0000' + portName);
+      if (port) return { compEl, info: it.info, port, pos: this.portScene(compEl, it.info, moved ? { ...port, ...moved } : port) };
     }
     return null;
   }
@@ -346,7 +348,8 @@ export class Diagram {
       const pt = this.toScene(ev);
       const t = ev.target;
       svg.setPointerCapture(ev.pointerId);
-      if (ev.button === 1 || (ev.button === 0 && ev.altKey)) {
+      // While animating the model is read-only: any drag pans
+      if (ev.button === 1 || (ev.button === 0 && (ev.altKey || this.animating))) {
         drag = { kind: 'pan', sx: ev.clientX, sy: ev.clientY, vx: this.view.x, vy: this.view.y };
         svg.classList.add('panning');
         return;
@@ -463,6 +466,7 @@ export class Diagram {
     svg.addEventListener('pointercancel', finish);
 
     svg.addEventListener('dblclick', ev => {
+      if (this.animating) return;
       // Pointer capture retargets dblclick to the <svg>, so look up what is under the pointer
       const hit = document.elementFromPoint?.(ev.clientX, ev.clientY) || ev.target;
       const compG = hit.closest?.('.comp');
@@ -486,6 +490,7 @@ export class Diagram {
     svg.addEventListener('dragover', ev => { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
     svg.addEventListener('drop', ev => {
       ev.preventDefault();
+      if (this.animating) return;
       const data = ev.dataTransfer.getData('application/x-hopsan-component');
       if (!data) return;
       const { type, name } = JSON.parse(data);
@@ -493,6 +498,7 @@ export class Diagram {
     });
 
     svg.addEventListener('keydown', ev => {
+      if (this.animating) { if (ev.key === 'Home') this.fit(); return; }
       if (ev.key === 'Delete' || ev.key === 'Backspace') { this.deleteSelection(); ev.preventDefault(); }
       else if (ev.key === 'r' || ev.key === 'R') this.rotateSelection(ev.shiftKey ? -90 : 90);
       else if (ev.key === 'f' || ev.key === 'F') this.flipSelection();

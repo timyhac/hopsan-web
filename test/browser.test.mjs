@@ -149,6 +149,32 @@ test('narrow screens: drawers open and close; tapping a library item adds it', {
   await page.setViewport({ width: 1440, height: 900 });
 });
 
+test('animation replays the results: parts move, hydraulic wires are coloured, editing is locked', { skip }, async () => {
+  await openExample('models/Position Servo.hmf', 'Mass');
+  await simulate();
+  await page.click('#btn-animate');
+  await page.waitForFunction(() => !document.getElementById('anim-bar').hidden && document.querySelector('#diagram g.anim'));
+  await page.click('#anim-play');   // pause, then scrub
+  const scrub = async f => {
+    await page.$eval('#anim-slider', (s, f) => { s.value = Math.round(f * s.max); s.dispatchEvent(new Event('input')); }, f);
+    return page.evaluate(() => ({
+      transforms: [ ...document.querySelectorAll('#diagram g.anim g') ].map(g => g.getAttribute('transform')).join('|'),
+      wireColours: [ ...document.querySelectorAll('#diagram path.wire') ].map(p => p.style.stroke).filter(Boolean),
+    }));
+  };
+  const early = await scrub(0), late = await scrub(0.9);
+  assert.notEqual(early.transforms, late.transforms, 'moving parts did not move');
+  assert.ok(late.wireColours.length >= 4, 'hydraulic wires not coloured');
+  assert.ok(late.wireColours.some(c => c !== early.wireColours[late.wireColours.indexOf(c)]), 'wire colours did not change with pressure');
+  // Editing is locked: clicking a component does not select it
+  const m = await center('Mass');
+  await page.mouse.click(m.x, m.y);
+  assert.equal(await text('#props-title'), 'Model');
+  await page.click('#anim-exit');
+  assert.equal(await page.$$eval('#diagram g.anim', g => g.length), 0);
+  assert.ok(await page.$eval('#anim-bar', b => b.hidden));
+});
+
 test('no browser console errors', { skip }, () => {
   assert.deepEqual(consoleErrors, []);
 });

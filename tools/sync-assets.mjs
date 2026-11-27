@@ -66,7 +66,21 @@ function parseAppearance(file, outBase) {
   if (help) for (const m of readFileSync(join(dir, md[1]), 'utf8').matchAll(/\]\(([^)\s]+\.(?:svg|png|jpg|gif))\)/g)) {
     if (existsSync(join(dir, m[1]))) copy(join(dir, m[1]), join(libOut, relDir, m[1]));
   }
-  return { type: a.typename, name: a.displayname || a.typename, category: relDir, icons, ports, help };
+  // Animation: keep Hopsan's <animation> XML as-is (the browser parses it like HopsanGUI does),
+  // copy the base/movable icons it refers to and record their sizes.
+  let animation = null;
+  const anim = xml.match(/<animation\b[\s\S]*?<\/animation>/);
+  if (anim && /<movable\b/.test(anim[0])) {
+    const sizes = {};
+    for (const m of anim[0].matchAll(/userpath="([^"]+)"/g)) {
+      const size = svgSize(join(dir, m[1]));
+      if (!size) continue;
+      sizes[m[1]] = size;
+      copy(join(dir, m[1]), join(libOut, relDir, m[1]));
+    }
+    animation = { xml: anim[0], base: posix(join(outBase, relDir)) + '/', sizes };
+  }
+  return { type: a.typename, name: a.displayname || a.typename, category: relDir, icons, ports, help, ...(animation ? { animation } : {}) };
 }
 
 function copy(src, dst) {
