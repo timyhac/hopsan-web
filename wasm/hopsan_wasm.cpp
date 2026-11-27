@@ -272,6 +272,39 @@ EMSCRIPTEN_KEEPALIVE const double *hw_var_data(int i) {
     return gBuffer.data();
 }
 
+// ---- Live node access (real-time animation): register node variables after initialize,
+// then read them all / write inputs between hw_simulate_to calls. ----
+std::vector<double*> gNodes;
+std::vector<double> gNodeValues;
+
+EMSCRIPTEN_KEEPALIVE void hw_nodes_clear() { gNodes.clear(); }
+
+// Register "Sub|Comp" + port + variable name; returns its index, or -1 if not found
+EMSCRIPTEN_KEEPALIVE int hw_node(const char *path, const char *port, const char *name) {
+    if (!gSystem) return -1;
+    HVector<HString> parts = HString(path).split('|');
+    ComponentSystem *sys = gSystem;
+    for (size_t i = 0; i + 1 < parts.size() && sys; ++i) sys = sys->getSubComponentSystem(parts[i]);
+    Component *c = sys ? sys->getSubComponent(parts.last()) : nullptr;
+    Port *p = c ? c->getPort(port) : nullptr;
+    if (!p) return -1;
+    const int id = p->getNodeDataIdFromName(name);
+    double *ptr = id < 0 ? nullptr : p->getNodeDataPtr(size_t(id));
+    if (!ptr) return -1;
+    gNodes.push_back(ptr);
+    return int(gNodes.size() - 1);
+}
+
+EMSCRIPTEN_KEEPALIVE const double *hw_node_values() {
+    gNodeValues.resize(gNodes.size());
+    for (size_t i = 0; i < gNodes.size(); ++i) gNodeValues[i] = *gNodes[i];
+    return gNodeValues.data();
+}
+
+EMSCRIPTEN_KEEPALIVE void hw_set_node(int i, double value) {
+    if (i >= 0 && size_t(i) < gNodes.size()) *gNodes[i] = value;
+}
+
 EMSCRIPTEN_KEEPALIVE const char *hw_messages_json() {
     gOut.clear();
     appendMessages(gOut);

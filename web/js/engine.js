@@ -15,7 +15,26 @@ export class HopsanEngine {
     this._time = fn('hw_time_data', 'number', []);
     this._var = fn('hw_var_data', 'number', [ 'number' ]);
     this._now = fn('hw_current_time', 'number', []);
+    this._nodesClear = fn('hw_nodes_clear', null, []);
+    this._node = fn('hw_node', 'number', [ 'string', 'string', 'string' ]);
+    this._nodeValues = fn('hw_node_values', 'number', []);
+    this._setNode = fn('hw_set_node', null, [ 'number', 'number' ]);
   }
+
+  /** Live access to node variables during a simulation (after initialize): [[path, port, name]] -> ids (-1 if not found) */
+  registerNodes(list) {
+    this._nodesClear();
+    this.nodeCount = list.length;
+    return list.map(([ path, port, name ]) => this._node(path, port, name));
+  }
+  /** Current values of all registered nodes (in registration order; unknown nodes read as NaN-free 0) */
+  nodeValues(ids) {
+    const n = ids.filter(i => i >= 0).length;
+    const raw = n ? new Float64Array(this.m.HEAPF64.buffer, this._nodeValues(), n) : [];
+    let j = 0;
+    return Float64Array.from(ids, i => (i >= 0 ? raw[j++] : 0));
+  }
+  setNode(id, value) { if (id >= 0) this._setNode(id, value); }
 
   version() { return this._version(); }
   library() { return JSON.parse(this._library()); }

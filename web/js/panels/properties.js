@@ -1,6 +1,7 @@
 // Property panel: the selected component's parameters (with Hopsan help), a connection, or the model.
 import { h } from '../dom.js';
 import { markdown, renderEquations } from '../markdown.js';
+import { appearanceOf } from '../model.js';
 
 const SHORTCUTS = [
   [ 'Add', 'drag from the library (or double-click it)' ], [ 'Connect', 'drag from a port to another port' ],
@@ -50,7 +51,7 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
     const m = store.model;
     const name = el.getAttribute('name');
     const type = el.tagName === 'system' ? 'Subsystem' : el.getAttribute('typename');
-    const iface = store.ifaces[type], app = store.appearance[type];
+    const iface = store.ifaces[type], app = appearanceOf(store.appearance, el);
     title.textContent = name;
 
     const nameInput = h('input', {

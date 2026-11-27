@@ -18,13 +18,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 before(async () => {
   if (skip) return;
-  const port = 8100 + Math.floor(Math.random() * 800);
-  server = spawn(process.execPath, [ fileURLToPath(new URL('../server.js', import.meta.url)), String(port) ], { stdio: [ 'ignore', 'pipe', 'inherit' ] });
-  await new Promise((resolve, reject) => {
-    server.stdout.on('data', d => /running at/.test(d) && resolve());
+  // Port 0: the OS picks a free port (fixed ranges can hit ports Windows reserves for Hyper-V/WSL)
+  server = spawn(process.execPath, [ fileURLToPath(new URL('../server.js', import.meta.url)), '0' ], { stdio: [ 'ignore', 'pipe', 'inherit' ] });
+  base = await new Promise((resolve, reject) => {
+    server.stdout.on('data', d => { const m = /running at (http:\/\/\S+)/.exec(d); if (m) resolve(m[1] + '/'); });
     server.on('exit', code => reject(new Error(`server exited (${code})`)));
   });
-  base = `http://localhost:${port}/`;
   const puppeteer = (await import('puppeteer-core')).default;
   browser = await puppeteer.launch({ browser: 'firefox', executablePath: firefox, headless: true });
   page = await browser.newPage();
@@ -173,6 +172,63 @@ test('animation replays the results: parts move, hydraulic wires are coloured, e
   await page.click('#anim-exit');
   assert.equal(await page.$$eval('#diagram g.anim', g => g.length), 0);
   assert.ok(await page.$eval('#anim-bar', b => b.hidden));
+});
+
+test('real-time animation: dragging a slider and holding a switch drive the live model', { skip }, async () => {
+  // Build slider -> lamp and (momentary) switch -> lamp with the app's own modules
+  await page.evaluate(async () => {
+    const { HopsanModel } = await import('./js/model.js');
+    const { store } = await import('./js/store.js');
+    const m = HopsanModel.empty();
+    const add = (type, name, x, y, subtype) => m.addComponent(store.ifaces[type], name, x, y, subtype);
+    add('SignalAnimationSlider', 'Slider', 2400, 2500);
+    add('SignalAnimationLamp', 'LampA', 2500, 2500);
+    add('SignalAnimationSwitch', 'Switch', 2400, 2620, 'SignalAnimationMomentarySwitch');   // a subtype variant
+    add('SignalAnimationLamp', 'LampB', 2500, 2620);
+    m.addConnection({ comp: 'Slider', port: 'out' }, { comp: 'LampA', port: 'in' });
+    m.addConnection({ comp: 'Switch', port: 'out' }, { comp: 'LampB', port: 'in' });
+    store.open(m);
+  });
+  await sleep(300);
+  await page.click('#btn-animate');   // no results yet: starts in real-time mode
+  await page.waitForFunction(() => document.getElementById('anim-realtime').classList.contains('active')
+    && parseFloat(document.getElementById('anim-time').textContent) > 0.2, { timeout: 15000 });
+  const lampLit = name => page.evaluate(n => {
+    const g = [ ...document.querySelectorAll('#diagram .comp') ].find(g => g.__comp.getAttribute('name') === n);
+    return g.querySelector('g.anim g').getAttribute('visibility') === 'visible';
+  }, name);
+  assert.equal(await lampLit('LampA'), false);
+  assert.equal(await lampLit('LampB'), false);
+
+  // Drag the slider knob down most of its travel: output > 0.5 lights lamp A
+  const knob = await page.evaluate(() => {
+    const g = [ ...document.querySelectorAll('#diagram .comp') ].find(g => g.__comp.getAttribute('name') === 'Slider');
+    const r = g.querySelector('g.adjustable image').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, scale: g.querySelector('g.anim').getScreenCTM().a };
+  });
+  await page.mouse.move(knob.x, knob.y);
+  await page.mouse.down();
+  await page.mouse.move(knob.x, knob.y + 80 * knob.scale, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(() => {
+    const g = [ ...document.querySelectorAll('#diagram .comp') ].find(g => g.__comp.getAttribute('name') === 'LampA');
+    return g.querySelector('g.anim g').getAttribute('visibility') === 'visible';
+  }, { timeout: 10000 });
+
+  // Momentary switch: lamp B is lit only while the switch is held
+  const sw = await page.evaluate(() => {
+    const g = [ ...document.querySelectorAll('#diagram .comp') ].find(g => g.__comp.getAttribute('name') === 'Switch');
+    const r = g.querySelector('g.anim image').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await page.mouse.move(sw.x, sw.y);
+  await page.mouse.down();
+  await sleep(400);
+  assert.equal(await lampLit('LampB'), true, 'lamp B should light while the switch is held');
+  await page.mouse.up();
+  await sleep(400);
+  assert.equal(await lampLit('LampB'), false, 'lamp B should go out on release');
+  await page.click('#anim-exit');
 });
 
 test('no browser console errors', { skip }, () => {

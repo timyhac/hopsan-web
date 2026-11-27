@@ -3,6 +3,7 @@ import createHopsan from '../wasm/hopsan.mjs';
 import { HopsanEngine } from './engine.js';
 
 let engine;
+let rt = null;   // real-time session: {ids}
 const ready = createHopsan().then(m => (engine = new HopsanEngine(m)));
 
 self.onmessage = async ({ data: msg }) => {
@@ -32,6 +33,28 @@ self.onmessage = async ({ data: msg }) => {
         reply({ result: res }, transfer);
         break;
       }
+      // Real-time simulation: initialize once, then advance step by step reading/writing node values
+      case 'rt-start': {
+        const loaded = engine.load(msg.xml);
+        if (!loaded.ok) { reply({ ok: false, messages: loaded.messages }); break; }
+        const init = engine.initialize({ startTime: msg.opts.startTime, stopTime: msg.opts.stopTime, timestep: msg.opts.timestep, logSamples: 2 });
+        if (!init.ok) { reply({ ok: false, messages: [ ...loaded.messages, ...init.messages ] }); break; }
+        rt = { ids: engine.registerNodes(msg.nodes) };
+        reply({ ok: true, ids: rt.ids, messages: [ ...loaded.messages, ...init.messages ] });
+        break;
+      }
+      case 'rt-step': {
+        if (!rt) { reply({ error: 'Real-time simulation not started' }); break; }
+        for (const [ slot, value ] of msg.sets) engine.setNode(rt.ids[slot], value);
+        const ok = engine.simulateTo(msg.t);
+        const values = engine.nodeValues(rt.ids);
+        reply({ ok, time: engine.currentTime(), values }, [ values.buffer ]);
+        break;
+      }
+      case 'rt-stop':
+        rt = null;
+        reply({ ok: true });
+        break;
       case 'check': {
         const res = engine.load(msg.xml);
         reply({ result: res });

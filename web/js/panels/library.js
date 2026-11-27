@@ -13,12 +13,12 @@ export function createLibrary({ tree, search, store, onAdd }) {
     return h('div', {
       class: 'lib-item', draggable: true, title: `${a.type}\nDrag onto the diagram`,
       onDragStart: ev => {
-        ev.dataTransfer.setData('application/x-hopsan-component', JSON.stringify({ type: a.type, name: a.name }));
+        ev.dataTransfer.setData('application/x-hopsan-component', JSON.stringify({ type: a.type, name: a.name, subtype: a.subtype }));
         ev.dataTransfer.effectAllowed = 'copy';
       },
       // Touch / narrow screens: a tap adds (drag-and-drop does not work with touch); otherwise double-click
-      onClick: ev => { if (tapToAdd(ev)) onAdd(a.type, a.name); },
-      onDblClick: ev => { if (!tapToAdd(ev)) onAdd(a.type, a.name); },
+      onClick: ev => { if (tapToAdd(ev)) onAdd(a.type, a.name, a.subtype); },
+      onDblClick: ev => { if (!tapToAdd(ev)) onAdd(a.type, a.name, a.subtype); },
     }, icon && h('img', { src: icon.path, alt: '', loading: 'lazy' }), h('span', null, a.name));
   };
 

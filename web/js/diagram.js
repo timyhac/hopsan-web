@@ -1,6 +1,6 @@
 // SVG schematic editor for a HopsanModel, drawing components with Hopsan's own icons and
 // port placement (from the component appearance XML files).
-import { embeddedAppearance, textWidgets } from './model.js';
+import { embeddedAppearance, textWidgets, appearanceOf } from './model.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -56,7 +56,7 @@ export class Diagram {
     if (tag === 'systemport') {
       return { name, type, tag, w: 20, h: 20, icon: null, ports: [ { name, x: 0, y: 0, a: 0, nodeClass: 'other', hidden: false } ] };
     }
-    const app = this.appearance[type] || this.appearance.MissingComponent;
+    const app = (tag === 'systemport' ? null : appearanceOf(this.appearance, compEl)) || this.appearance.MissingComponent;
     const pick = a => a.icons.user || a.icons.iso || Object.values(a.icons)[0];
     const icon = pick(app) || pick(this.appearance.MissingComponent);
     const w = icon.w * (icon.scale || 1), h = icon.h * (icon.scale || 1);
@@ -83,7 +83,7 @@ export class Diagram {
       // Input-variable ports (with a "<port>#Value" default parameter) are hidden until connected, as in Hopsan
       p.inputVariable = paramNames.has(p.name + '#Value');
     }
-    return { name, type, tag, w, h, icon, ports, iface };
+    return { name, type, tag, w, h, icon, ports, iface, app };
   }
 
   /** Scene position + outward direction of a port */
@@ -254,7 +254,7 @@ export class Diagram {
     this.hooks.after(label);
   }
 
-  addComponent(type, displayName, clientX, clientY) {
+  addComponent(type, displayName, clientX, clientY, subtype) {
     const iface = this.ifaces[type];
     if (!iface) return;
     const p = this.toScene({ clientX, clientY });
@@ -264,7 +264,7 @@ export class Diagram {
       p.y += 30;
     }
     let compEl;
-    this.change('Add ' + displayName, () => { compEl = this.model.addComponent(iface, displayName, p.x, p.y); });
+    this.change('Add ' + displayName, () => { compEl = this.model.addComponent(iface, displayName, p.x, p.y, subtype); });
     this.render();
     this.select([ compEl ]);
   }
@@ -493,8 +493,8 @@ export class Diagram {
       if (this.animating) return;
       const data = ev.dataTransfer.getData('application/x-hopsan-component');
       if (!data) return;
-      const { type, name } = JSON.parse(data);
-      this.addComponent(type, name, ev.clientX, ev.clientY);
+      const { type, name, subtype } = JSON.parse(data);
+      this.addComponent(type, name, ev.clientX, ev.clientY, subtype);
     });
 
     svg.addEventListener('keydown', ev => {

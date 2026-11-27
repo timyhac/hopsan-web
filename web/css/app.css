@@ -199,3 +199,6 @@ input.invalid { border-color: var(--danger); background: #fff3f2; }
 .anim-time { min-width: 72px; font-variant-numeric: tabular-nums; color: var(--muted); }
 #diagram.animating .port, #diagram.animating .sel { display: none; }
 @media (max-width: 520px) { .anim-bar label { display: none; } }
+#anim-realtime.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+#diagram.animating g.adjustable { cursor: grab; }
+#diagram.animating g.switchable, #diagram.animating .comp:has(g.switchable) { cursor: pointer; }

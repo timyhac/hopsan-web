@@ -55,6 +55,12 @@ export class SimClient {
     return (await this.#call('simulate', { xml, opts }, onProgress)).result;
   }
 
+  /** Real-time simulation (animation): start with node variables to watch [[path, port, name]], then step. */
+  rtStart(xml, opts, nodes) { return this.#call('rt-start', { xml, opts, nodes }); }
+  /** Apply input values [[slot, value]], advance to time t; resolves {ok, time, values} */
+  rtStep(t, sets) { return this.#call('rt-step', { t, sets }); }
+  rtStop() { return this.#call('rt-stop'); }
+
   /** Stop a running simulation by restarting the worker (wasm cannot be interrupted mid-call). */
   abort() {
     this.#worker.terminate();

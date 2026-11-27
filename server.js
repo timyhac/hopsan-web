@@ -5,14 +5,14 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('./web', import.meta.url)));
-const port = Number(process.argv[2] || process.env.PORT || 8080);
+const port = Number(process.argv[2] ?? process.env.PORT ?? 8080);   // 0: any free port
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.mjs': 'text/javascript; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.hmf': 'application/xml',
 };
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (path.endsWith('/')) path += 'index.html';
   const file = normalize(join(root, path));
@@ -31,4 +31,4 @@ http.createServer(async (req, res) => {
     process.exit(1);
   }
   throw err;
-}).listen(port, () => console.log(`Hopsan Web running at http://localhost:${port}`));
+}).listen(port, () => console.log(`Hopsan Web running at http://localhost:${server.address().port}`));

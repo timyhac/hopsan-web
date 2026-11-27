@@ -1,6 +1,6 @@
 // Application bootstrap and wiring: toolbar, tabs, simulation, and the panels.
 import { $, h, download } from './dom.js';
-import { HopsanModel } from './model.js';
+import { HopsanModel, appearanceKey } from './model.js';
 import { Diagram } from './diagram.js';
 import { PlotArea, fmt } from './plot.js';
 import { store, storage } from './store.js';
@@ -19,7 +19,7 @@ const plots = new PlotArea($('plots'), { onChange: () => storage.set(PLOT_KEY, J
 const messages = createMessages({ box: $('messages'), badge: $('msg-count'), reveal: () => showBottomTab('messages') });
 const variables = createVariables({ tree: $('var-tree'), search: $('var-search'), menu: $('port-menu'), view: $('view-diagram'), store, plots });
 let diagram, properties;
-const animation = createAnimationBar({ store, getDiagram: () => diagram, messages });
+const animation = createAnimationBar({ store, sim, getDiagram: () => diagram, messages });
 
 const setStatus = text => { $('status').textContent = $('status').title = text; };
 const sourceVisible = () => !$('view-source').hidden;
@@ -31,7 +31,7 @@ async function boot() {
     fetch('models/index.json').then(r => r.json()),
     sim.boot(),
   ]);
-  for (const a of appearance) store.appearance[a.type] = a;
+  for (const a of appearance) store.appearance[appearanceKey(a.type, a.subtype)] = a;
   for (const i of core.library) store.ifaces[i.type] = i;
   HopsanModel.coreVersion = core.version;
 
@@ -52,9 +52,9 @@ async function boot() {
   });
   createLibrary({
     tree: $('lib-tree'), search: $('lib-search'), store,
-    onAdd: (type, name) => {
+    onAdd: (type, name, subtype) => {
       const r = $('diagram').getBoundingClientRect();
-      diagram.addComponent(type, name, r.left + r.width / 2, r.top + r.height / 2);
+      diagram.addComponent(type, name, r.left + r.width / 2, r.top + r.height / 2, subtype);
       document.body.classList.remove('show-library');
     },
   }).render();

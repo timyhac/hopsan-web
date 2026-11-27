@@ -133,10 +133,10 @@ export class HopsanModel {
   }
 
   /** Add a component from the core library interface (ports/params with defaults). */
-  addComponent(iface, displayName, x, y) {
+  addComponent(iface, displayName, x, y, subtype = '') {
     const el = this.doc.createElement('component');
     el.setAttribute('typename', iface.type);
-    el.setAttribute('subtypename', '');
+    el.setAttribute('subtypename', subtype);
     el.setAttribute('name', this.uniqueName(displayName || iface.type));
     el.setAttribute('cqstype', iface.cqs);
     el.setAttribute('disabled', 'false');
@@ -251,6 +251,14 @@ export class HopsanModel {
     }
     return e;
   }
+}
+
+/** Library appearances are keyed by type, plus subtype for variants (e.g. a momentary switch) */
+export const appearanceKey = (type, subtype) => (subtype ? `${type}|${subtype}` : type);
+/** Appearance of a model element: its subtype variant if there is one, else its type */
+export function appearanceOf(appearance, el) {
+  const type = el.tagName === 'system' ? 'Subsystem' : el.getAttribute('typename');
+  return appearance[appearanceKey(type, el.getAttribute('subtypename'))] || appearance[type];
 }
 
 /** Subsystem appearance stored inside the model (<hopsangui><hopsanobjectappearance>) */

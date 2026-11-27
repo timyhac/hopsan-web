@@ -80,7 +80,8 @@ function parseAppearance(file, outBase) {
     }
     animation = { xml: anim[0], base: posix(join(outBase, relDir)) + '/', sizes };
   }
-  return { type: a.typename, name: a.displayname || a.typename, category: relDir, icons, ports, help, ...(animation ? { animation } : {}) };
+  return { type: a.typename, ...(a.subtypename ? { subtype: a.subtypename } : {}), name: a.displayname || a.typename,
+    category: relDir, icons, ports, help, ...(animation ? { animation } : {}) };
 }
 
 function copy(src, dst) {
