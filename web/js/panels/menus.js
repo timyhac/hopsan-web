@@ -1,6 +1,8 @@
 // Diagram menus (HopsanGUI's Edit and View menus), the Find component popup and the undo history.
-import { h, $ } from '../dom.js';
+import { h, $, download } from '../dom.js';
 import { storage } from '../store.js';
+import { exportHpf, exportSsv } from '../params.js';
+import { diagramSvg, diagramPng, printDiagram } from '../export.js';
 
 const VIEW_KEY = 'hopsan-web:view';
 
@@ -66,6 +68,20 @@ export function createMenus({ store, getDiagram, messages }) {
       { label: 'Mark unconnected ports', checked: o.unconnected, action: () => setOption('unconnected', !o.unconnected) },
     ];
   });
+
+  // Export menu (HopsanGUI: Export Model Parameters to HPF/SSV, Export To PNG/PDF, Print Model)
+  const name = () => store.model.name || 'model';
+  const exporting = async (what, fn) => {
+    try { await fn(); } catch (e) { messages.error(`Export ${what} failed: ${e.message}`); }
+  };
+  menu($('btn-export-menu'), () => [
+    { label: 'Parameters as HPF (Hopsan)…', action: () => download(`${name()}.hpf`, exportHpf(store.model, store.ifaces), 'application/xml') },
+    { label: 'Parameters as SSV (SSP standard)…', action: () => download(`${name()}.ssv`, exportSsv(store.model, store.ifaces), 'application/xml') },
+    '-',
+    { label: 'Diagram as PNG image', action: () => exporting('PNG', async () => download(`${name()}.png`, await diagramPng(d()), 'image/png')) },
+    { label: 'Diagram as SVG (vector)', action: () => exporting('SVG', async () => download(`${name()}.svg`, await diagramSvg(d()), 'image/svg+xml')) },
+    { label: 'Print diagram (or save as PDF)…', action: () => exporting('print', () => printDiagram(d(), name())) },
+  ]);
 
   // ---- Find component (current system level) ----
   const popup = $('find-popup');

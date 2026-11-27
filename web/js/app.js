@@ -14,6 +14,7 @@ import { createRuns } from './panels/runs.js';
 import { createFrequencyDialog } from './panels/frequency.js';
 import { loadUnits } from './units.js';
 import { createMenus } from './panels/menus.js';
+import { importHpf, importSsv } from './params.js';
 
 const PLOT_KEY = 'hopsan-web:plots';
 const DEFAULT_EXAMPLE = 'models/Position Servo.hmf';
@@ -136,12 +137,27 @@ async function sidecarFiles(model, baseUrl) {
 
 async function openFiles(files) {
   const hmf = files.find(f => /\.(hmf|xml)$/i.test(f.name));
-  const data = files.filter(f => f !== hmf);
+  const paramFiles = files.filter(f => /\.(hpf|ssv)$/i.test(f.name));
+  const data = files.filter(f => f !== hmf && !paramFiles.includes(f));
+  if (hmf) await openModelFile(hmf);
+  // Parameter sets (HPF/SSV) apply to the open model, as one undoable step each
+  for (const f of paramFiles) {
+    try {
+      const text = await f.text();
+      const { updated, warnings } = store.edit(m => (/\.hpf$/i.test(f.name) ? importHpf(m, text, store.ifaces) : importSsv(m, text, store.ifaces)), `Load parameters from ${f.name}`);
+      messages.add([ { type: 'info', text: `${f.name}: updated ${updated} parameter${updated === 1 ? '' : 's'}.` },
+        ...warnings.map(w => ({ type: 'warning', text: `${f.name}: ${w}` })) ], warnings.length > 0);
+      properties.render();
+    } catch (e) {
+      messages.error(`${f.name}: ${e.message}`);
+    }
+  }
   if (data.length) {
     await sim.addFiles(await Promise.all(data.map(async f => ({ name: f.name, data: await f.arrayBuffer() }))));
     messages.info(`Made ${data.map(f => f.name).join(', ')} available to the model.`);
   }
-  if (!hmf) return;
+}
+async function openModelFile(hmf) {
   try {
     store.open(parseModel(await hmf.text()), { fileName: hmf.name });
     messages.info(`Opened ${hmf.name}`);

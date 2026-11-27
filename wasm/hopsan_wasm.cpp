@@ -11,6 +11,7 @@
 #include "Port.h"
 #include "Node.h"
 #include "Parameters.h"
+#include "CoreUtilities/HmfLoader.h"
 
 #include <emscripten/emscripten.h>
 #include <string>
@@ -303,6 +304,13 @@ EMSCRIPTEN_KEEPALIVE const double *hw_node_values() {
 
 EMSCRIPTEN_KEEPALIVE void hw_set_node(int i, double value) {
     if (i >= 0 && size_t(i) < gNodes.size()) *gNodes[i] = value;
+}
+
+// Apply a Hopsan parameter file (.hpf, in the virtual file system) to the loaded model with
+// HopsanCore's own reader (as HopsanGUI's "Load Model Parameters"). Returns the number updated.
+EMSCRIPTEN_KEEPALIVE int hw_load_parameter_file(const char *path) {
+    if (!gSystem) return -1;
+    return int(loadHopsanParameterFile(path, core().getCoreMessageHandler(), gSystem));
 }
 
 EMSCRIPTEN_KEEPALIVE const char *hw_messages_json() {

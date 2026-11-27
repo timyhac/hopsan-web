@@ -388,6 +388,49 @@ test('editing: group into subsystem, system ports, copy/paste, text box, view op
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/editing.png' });
 });
 
+test('export: parameters (HPF, SSV) and diagram (PNG, SVG); opening an HPF applies it', { skip }, async () => {
+  await openExample('models/Position Servo.hmf', 'Mass');
+  // Capture what the Export menu hands to the browser as a download
+  const exported = label => page.evaluate(async label => {
+    const blobs = [];
+    const orig = URL.createObjectURL;
+    URL.createObjectURL = b => { blobs.push(b); return orig(b); };
+    document.getElementById('btn-export-menu').click();
+    [ ...document.querySelectorAll('.menu .item') ].find(i => i.textContent.includes(label)).click();
+    for (let i = 0; i < 100 && !blobs.length; i++) await new Promise(r => setTimeout(r, 50));
+    URL.createObjectURL = orig;
+    const b = blobs[0];
+    if (!b) return null;
+    const text = b.type.startsWith('image/png') ? null : await b.text();
+    const bytes = b.type === 'image/png' ? btoa(String.fromCharCode(...new Uint8Array(await b.arrayBuffer()))) : null;
+    return { type: b.type, size: b.size, text, bytes };
+  }, label);
+  const hpf = await exported('Parameters as HPF');
+  assert.match(hpf.text, /<hopsanparameterfile[\s\S]*name="Mass"/);
+  const ssv = await exported('Parameters as SSV');
+  assert.match(ssv.text, /<ssv:Parameter name="Mass\.m">/);
+  const svg = await exported('Diagram as SVG');
+  assert.match(svg.text, /^<svg[\s\S]*data:image\/svg\+xml;base64/);   // icons inlined: the file stands alone
+  const png = await exported('Diagram as PNG');
+  assert.equal(png.type, 'image/png');
+  assert.ok(png.size > 20000, `PNG only ${png.size} bytes`);
+  if (process.env.SHOTS) (await import('node:fs')).writeFileSync(process.env.SHOTS + '/diagram-export.png', Buffer.from(png.bytes, 'base64'));
+
+  // Opening an HPF (with the mass changed) applies it to the open model
+  const edited = hpf.text.replace(/(<component [^>]*name="Mass">[\s\S]*?<parameter name="m" value=")[^"]*"/, '$1321"');
+  await page.evaluate(text => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([ text ], 'heavier.hpf'));
+    const input = document.getElementById('file-open');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+  }, edited);
+  await page.waitForFunction(() => [ ...document.querySelectorAll('.msg') ].some(m => /heavier\.hpf: updated 1 parameter/.test(m.textContent)), { timeout: 10000 });
+  const m = await center('Mass');
+  await page.mouse.click(m.x, m.y);
+  assert.equal(await page.evaluate(() => [ ...document.querySelectorAll('.prow') ].find(r => r.querySelector('label').textContent === 'm').querySelector('input').value), '321');
+});
+
 test('no browser console errors', { skip }, () => {
   assert.deepEqual(consoleErrors, []);
 });

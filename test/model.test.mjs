@@ -154,3 +154,56 @@ test('text boxes and moved ports are saved in the model file', () => {
   assert.deepEqual(editing.portOverrides(back.find('Orifice')).P1, { x: 0.5, y: 1, a: 90 });
   assert.ok(tb);
 });
+
+// ---------------- parameter sets (web/js/params.js) ----------------
+const params = await import('../web/js/params.js');
+const { setUnitTable } = await import('../web/js/units.js');
+setUnitTable(JSON.parse(readFileSync(new URL('library/units.json', web), 'utf8')));
+const paramOf = (m, comp, name) => m.params(m.find(comp)).find(p => p.name === name)?.value;
+
+test('HPF: export, edit, import updates exactly the changed parameter; type mismatches are reported', () => {
+  const m = servo();
+  const hpf = params.exportHpf(m, ifaces);
+  assert.match(hpf, /^<\?xml[\s\S]*<hopsanparameterfile[\s\S]*<component typename="MechanicTranslationalMass"[^>]*name="Mass"/);
+  const edited = hpf.replace(/(<component [^>]*name="Mass">[\s\S]*?<parameter name="m" value=")[^"]*"/, '$1250"');
+  const res = params.importHpf(m, edited, ifaces);
+  assert.deepEqual(res, { updated: 1, warnings: [] });
+  assert.equal(paramOf(m, 'Mass', 'm'), '250');
+  const wrongType = edited.replace('typename="MechanicTranslationalMass"', 'typename="HydraulicTankC"');
+  assert.match(params.importHpf(m, wrongType, ifaces).warnings.join(), /Mass: type mismatch/);
+});
+
+test('SSV: export lists every parameter with units; import converts units (bar -> Pa)', () => {
+  const m = servo();
+  const ssv = params.exportSsv(m, ifaces);
+  assert.match(ssv, /<ssv:Parameter name="Mass\.m">\s*<ssv:Real value="100" unit="kg"\/>/);
+  assert.match(ssv, /<ssv:Unit name="Pa">\s*<ssv:BaseUnit factor="1" offset="0" kg="1" m="-1" s="-2"/);
+  // A pressure parameter given in bar is converted to the model's Pa
+  const pParam = ifaces[m.find('Tank_C').getAttribute('typename')].params.find(p => p.unit === 'Pa');
+  const doc = `<?xml version="1.0"?><ssv:ParameterSet version="1.0" name="x" xmlns:ssv="http://ssp-standard.org/SSP1/SystemStructureParameterValues">
+    <ssv:Parameters><ssv:Parameter name="Tank_C.${pParam.name}"><ssv:Real value="3" unit="bar"/></ssv:Parameter>
+    <ssv:Parameter name="Nope.x"><ssv:Real value="1"/></ssv:Parameter></ssv:Parameters></ssv:ParameterSet>`;
+  const res = params.importSsv(m, doc, ifaces);
+  assert.equal(res.updated, 1);
+  assert.equal(Number(paramOf(m, 'Tank_C', pParam.name)), 3e5);
+  assert.match(res.warnings.join(), /Nope not found/);
+});
+
+test('HPF files exported by the web app are read by HopsanCore\'s own parameter-file loader (as HopsanGUI)', () => {
+  const edited = servo();
+  edited.setParam(edited.find('Mass'), 'm', '250');
+  const hpf = params.exportHpf(edited, ifaces);
+  // The core's loader (hopsan::loadHopsanParameterFile) applied to the unmodified model
+  engine.load(servo().serialize());
+  assert.equal(engine.loadParameterFile(hpf), 1, 'exactly the changed parameter is updated');
+  assert.ok(engine.initialize({ startTime: 0, stopTime: 3, timestep: 1e-4, logSamples: 2048 }).ok);
+  engine.simulateTo(3);
+  const viaCore = engine.finalize().vars.find(v => v.path === 'Position_Sensor#out#Value').data;
+  // The web app applying the same file to its model
+  const m = servo();
+  params.importHpf(m, hpf, ifaces);
+  const viaWeb = series(engine.run(m.serialize(), { logSamples: 2048 }), 'Position_Sensor#out#Value');
+  assert.deepEqual([ ...viaWeb ], [ ...viaCore ]);
+  const viaOriginal = series(engine.run(servo().serialize(), { logSamples: 2048 }), 'Position_Sensor#out#Value');
+  assert.notDeepEqual([ ...viaCore ], [ ...viaOriginal ], 'the heavier mass changes the response');
+});

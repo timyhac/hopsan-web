@@ -19,6 +19,7 @@ export class HopsanEngine {
     this._node = fn('hw_node', 'number', [ 'string', 'string', 'string' ]);
     this._nodeValues = fn('hw_node_values', 'number', []);
     this._setNode = fn('hw_set_node', null, [ 'number', 'number' ]);
+    this._loadParams = fn('hw_load_parameter_file', 'number', [ 'string' ]);
   }
 
   /** Live access to node variables during a simulation (after initialize): [[path, port, name]] -> ids (-1 if not found) */
@@ -35,6 +36,12 @@ export class HopsanEngine {
     return Float64Array.from(ids, i => (i >= 0 ? raw[j++] : 0));
   }
   setNode(id, value) { if (id >= 0) this._setNode(id, value); }
+
+  /** Apply a Hopsan parameter file (HPF text) to the loaded model with HopsanCore's reader; returns the number updated */
+  loadParameterFile(text) {
+    this.m.FS.writeFile('/parameters.hpf', text);
+    return this._loadParams('/parameters.hpf');
+  }
 
   version() { return this._version(); }
   library() { return JSON.parse(this._library()); }

@@ -36,6 +36,14 @@ export function setUnit(quantity, unit) {
 }
 export const onUnitsChanged = fn => listeners.push(fn);
 
+/** Unit details for parameter files: {quantity, scale, offset, exponents} (quantity guessed from the unit if not given) */
+export function unitInfo(unit, quantity) {
+  const q = (quantity && table[quantity]?.units[unit]) ? quantity : Object.keys(table).find(k => unit in table[k].units);
+  if (!q) return null;
+  const u = table[q].units[unit];
+  return { quantity: q, scale: u.scale, offset: u.offset, exponents: table[q].exponents || {} };
+}
+
 /** For a unit name (e.g. from an imported file's header): its quantity, SI unit and converter to SI */
 export function siOf(unit) {
   for (const [ quantity, def ] of Object.entries(table)) {

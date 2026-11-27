@@ -128,7 +128,9 @@ writeFileSync(join(libOut, 'appearance.json'), JSON.stringify(components));
   const units = {};
   for (const q of cfg.matchAll(/<quantity\b([^>]*)>([\s\S]*?)<\/quantity>|<quantity\b([^>]*)\/>/g)) {
     const qa = attrs(q[1] || q[3]);
-    const entry = { base: qa.baseunit, units: { [qa.baseunit]: { scale: 1, offset: 0 } } };
+    // SI base-unit exponents (used when exporting SSV parameter files)
+    const exponents = Object.fromEntries([ 'kg', 'm', 's', 'A', 'K', 'mol', 'cd', 'rad' ].map(k => [ k, +(qa[k] || 0) ]));
+    const entry = { base: qa.baseunit, exponents, units: { [qa.baseunit]: { scale: 1, offset: 0 } } };
     for (const u of (q[2] || '').matchAll(/<unit\b([^>]*)\/>/g)) {
       const ua = attrs(u[1]);
       entry.units[ua.name] = { scale: evaluate(ua.scale), offset: evaluate(ua.offset) };
