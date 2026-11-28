@@ -14,7 +14,8 @@ const { HopsanEngine } = await import('../web/js/engine.js');
 const engine = new HopsanEngine(await (await import('../web/wasm/hopsan.mjs')).default());
 const ifaces = Object.fromEntries(engine.library().map(i => [ i.type, i ]));
 const web = new URL('../web/', import.meta.url);
-const appearance = Object.fromEntries(JSON.parse(readFileSync(new URL('library/appearance.json', web))).map(a => [ a.type, a ]));
+const appearanceList = JSON.parse(readFileSync(new URL('library/appearance.json', web)));
+const appearance = Object.fromEntries(appearanceList.map(a => [ a.type, a ]));
 
 test('model built through the editor API simulates with the analytic laminar-orifice flow', () => {
   const m = HopsanModel.empty();
@@ -33,6 +34,25 @@ test('model built through the editor API simulates with the analytic laminar-ori
   const q = res.vars.find(v => v.path === 'Orifice#P2#Flow').data.at(-1);
   const expected = 1e-11 * (1e7 - 1e5);   // Kc * (p_source - p_tank)
   assert.ok(Math.abs(q - expected) / expected < 1e-6, `q=${q}, expected ${expected}`);
+});
+
+test('extension and example component libraries are compiled in, with appearance data', () => {
+  const extra = appearanceList.filter(a => /^(Extension|Example) Library\//.test(a.category));
+  assert.equal(extra.length, 17);
+  for (const a of extra) assert.ok(ifaces[a.type], `${a.type} is registered in the core`);
+  // The example library's orifice is laminar, like the default one: q = Kc * (p1 - p2)
+  const m = HopsanModel.empty();
+  m.addComponent(ifaces.HydraulicPressureSourceC, 'Source', 2400, 2500);
+  m.addComponent(ifaces.MyExampleOrifice, 'Orifice', 2480, 2500);
+  m.addComponent(ifaces.HydraulicTankC, 'Tank', 2560, 2500);
+  m.setParam(m.find('Source'), 'p#Value', '1e7');
+  m.addConnection({ comp: 'Source', port: 'P1' }, { comp: 'Orifice', port: 'P1' });
+  m.addConnection({ comp: 'Orifice', port: 'P2' }, { comp: 'Tank', port: 'P1' });
+  m.setSimTime({ stop: '0.1', timestep: '1e-4' });
+  const res = engine.run(m.serialize());
+  assert.ok(res.ok, JSON.stringify(res.messages.filter(x => x.type !== 'info')));
+  const q = res.vars.find(v => v.path === 'Orifice#P2#Flow').data.at(-1);
+  assert.ok(Math.abs(q - 1e-11 * (1e7 - 1e5)) / q < 1e-6, `q=${q}`);
 });
 
 test('rename keeps connections; remove deletes attached connections', () => {

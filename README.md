@@ -51,6 +51,7 @@ built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
 |---|---|
 | `hopsan-src/` | Upstream Hopsan source (git clone of github.com/Hopsan/hopsan, unmodified) |
 | `wasm/hopsan_wasm.cpp` | Thin C API over HopsanCore: load hmf, initialize, step, read logs (JSON plus raw doubles) |
+| `wasm/extra_libraries.cpp` | Registers Hopsan's extension and example component libraries (compiled in unmodified) |
 | `wasm/ops_binding.cpp` | Drives Hopsan's Ops optimization library; candidates are scored in JavaScript |
 | `wasm/build.mjs` | Compiles HopsanCore, its dependencies, the default library and the binding with `em++` |
 | `tools/sync-assets.mjs` | Copies Hopsan icons, appearance data, help and example models into `web/` |
@@ -144,7 +145,8 @@ says so in *Messages*.
 
 ## Known limitations
 
-- The wasm build has no external component libraries, FMUs or multithreaded simulation.
+- Component libraries can't be loaded at run time: the default, extension and example libraries
+  are compiled in. No FMUs or multithreaded simulation.
 - Subsystems stored as separate `.hmf` files (`external_path`) don't load. The browser has no folder
   to read them from.
 - About 1.5% of ports (ones Hopsan auto-places because the appearance file doesn't position them)

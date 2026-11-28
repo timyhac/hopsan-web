@@ -58,7 +58,16 @@ const sources = [
   // Hopsan's optimization library (unmodified) and its binding
   ...walk(join(hs, 'Ops', 'src'), [ '.cpp' ]),
   join(root, 'wasm', 'ops_binding.cpp'),
+  // Hopsan's extension and example component libraries (unmodified), see extra_libraries.cpp
+  join(hs, 'componentLibraries', 'extensionLibrary', 'extensionLibrary.cpp'),
+  join(hs, 'componentLibraries', 'exampleComponentLib', 'exampleComponentLib.cpp'),
+  join(root, 'wasm', 'extra_libraries.cpp'),
 ];
+// Each component library exports the same entry points: give each its own name
+const libraryFlags = src => {
+  const lib = /componentLibraries[\\/](extensionLibrary|exampleComponentLib)[\\/]/.exec(src)?.[1]?.toLowerCase();
+  return lib ? [ `-Dregister_contents=register_contents_${lib}`, `-Dget_hopsan_info=get_hopsan_info_${lib}` ] : [];
+};
 
 const includes = [
   'HopsanCore/include', 'HopsanCore/dependencies/libnumhop/include', 'HopsanCore/dependencies/indexingcsvparser/include',
@@ -67,7 +76,7 @@ const includes = [
 ].map(p => '-I' + join(hs, p));
 
 const common = [ release ? '-O2' : '-O0', ...(release ? [] : [ '-g' ]), '-fwasm-exceptions',
-  '-DHOPSAN_INTERNALDEFAULTCOMPONENTS', release ? '-DHOPSAN_BUILD_TYPE_RELEASE' : '-DHOPSAN_BUILD_TYPE_DEBUG',
+  '-DHOPSAN_INTERNALDEFAULTCOMPONENTS', '-DHOPSAN_INTERNAL_EXTRACOMPONENTS', release ? '-DHOPSAN_BUILD_TYPE_RELEASE' : '-DHOPSAN_BUILD_TYPE_DEBUG',
   '-Wno-deprecated-declarations', '-Wno-unused-command-line-argument', ...includes ];
 
 const run = (cmd, args) => new Promise((ok, fail) => {
@@ -86,7 +95,8 @@ const objects = sources.map(src => {
 });
 const mtime = f => existsSync(f) ? statSync(f).mtimeMs : 0;
 // Headers can change too: rebuild an object if it is older than any core/library header.
-const newestHeader = Math.max(...[ join(hs, 'HopsanCore', 'include'), join(hs, 'componentLibraries', 'defaultLibrary') ]
+const newestHeader = Math.max(...[ join(hs, 'HopsanCore', 'include'), join(hs, 'componentLibraries', 'defaultLibrary'),
+  join(hs, 'componentLibraries', 'extensionLibrary'), join(hs, 'componentLibraries', 'exampleComponentLib') ]
   .flatMap(d => walk(d, [ '.h', '.hpp', '.cci' ])).map(mtime));
 const todo = objects.filter(o => mtime(o.obj) < Math.max(mtime(o.src), newestHeader));
 
@@ -98,7 +108,7 @@ const worker = async () => {
     const { src, obj } = queue.shift();
     const isC = src.endsWith('.c');
     try {
-      await run(isC ? emcc : empp, [ ...common, ...(isC ? [] : [ '-std=c++17' ]), '-c', src, '-o', obj ]);
+      await run(isC ? emcc : empp, [ ...common, ...(isC ? [] : [ '-std=c++17' ]), ...libraryFlags(src), '-c', src, '-o', obj ]);
     } catch (e) {
       failed = true;
       console.error(`\nFAILED: ${relative(root, src)}\n${e.message}`);

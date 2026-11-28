@@ -13,6 +13,10 @@ wasm/hopsan.wasm, wasm/hopsan.mjs
   - HopsanCore and the Hopsan default component library
       Copyright the Hopsan Group (see HOPSANGROUP.txt, HopsanAUTHORS.txt)
       Apache License 2.0: HopsanCore-LICENSE.txt, HopsanDefaultComponentLibrary-LICENSE.txt
+  - The Hopsan extension and example component libraries, Copyright the Hopsan Group,
+      Apache License 2.0: HopsanExtensionLibrary-LICENSE.txt (the example library has the same
+      licence in its source headers)
+  - Ops, Hopsan's optimization library, Copyright the Hopsan Group, Apache License 2.0: Ops-LICENSE.txt
   - SUNDIALS (CVODE, KINSOL), Copyright Lawrence Livermore National Security and
       Southern Methodist University. BSD 3-Clause: SUNDIALS-LICENSE.txt, SUNDIALS-NOTICE.txt
   - libNumHop, Copyright Peter Nordin. BSD 3-Clause: libNumHop-LICENSE.txt
@@ -21,8 +25,9 @@ wasm/hopsan.wasm, wasm/hopsan.mjs
   - Emscripten runtime (MIT / University of Illinois NCSA)
 
 library/  (component icons, appearance data and help pages, except library/builtin/)
-  From the Hopsan default component library, Apache License 2.0
-  (HopsanDefaultComponentLibrary-LICENSE.txt).
+  From the Hopsan default, extension (library/extension/) and example (library/example/)
+  component libraries, Apache License 2.0 (HopsanDefaultComponentLibrary-LICENSE.txt,
+  HopsanExtensionLibrary-LICENSE.txt).
 
 models/  (example models)
   The example models shipped with Hopsan (https://github.com/Hopsan/hopsan, Models/Example Models).
