@@ -431,6 +431,53 @@ test('export: parameters (HPF, SSV) and diagram (PNG, SVG); opening an HPF appli
   assert.equal(await page.evaluate(() => [ ...document.querySelectorAll('.prow') ].find(r => r.querySelector('label').textContent === 'm').querySelector('input').value), '321');
 });
 
+test('analysis menu: losses, simulation times, sensitivity analysis, optimization', { skip }, async () => {
+  await page.setViewport({ width: 1440, height: 900 });
+  await openExample('models/Position Servo.hmf', 'Mass');
+  assert.match(await simulate(), /^Simulated/);
+  const menuItem = async label => {
+    await page.click('#btn-analysis-menu');
+    await page.evaluate(l => [ ...document.querySelectorAll('.menu .item') ].find(i => !i.closest('[hidden]') && i.textContent.includes(l)).click(), label);
+  };
+  const dialog = () => page.$eval('#analysis-dialog', e => (e.hidden ? '' : e.textContent));
+
+  await menuItem('Energy losses');
+  assert.match(await dialog(), /Pressure_Relief_Valve/);
+  assert.match(await dialog(), /Total losses/);
+
+  await menuItem('Measure simulation times');
+  await page.waitForFunction(() => /time steps/.test(document.getElementById('analysis-dialog').textContent), { timeout: 30000 });
+  assert.match(await dialog(), /Average per component type/);
+
+  // Sensitivity: 6 runs of the gain in parallel workers -> min/max/mean curves are plotted
+  await menuItem('Sensitivity analysis');
+  await page.evaluate(() => {
+    const d = document.getElementById('analysis-dialog');
+    d.querySelector('.frow input').value = '6';
+    const sel = d.querySelector('.arows select');
+    sel.value = [ ...sel.options ].find(o => o.textContent === 'GainP.k#Value').value;
+    sel.dispatchEvent(new Event('change'));
+    [ ...d.querySelectorAll('button') ].find(b => b.textContent === 'Run').click();
+  });
+  await page.waitForFunction(() => /Done: 6 simulations/.test(document.getElementById('analysis-dialog').textContent), { timeout: 60000 });
+  assert.ok(await page.$$eval('.legend .entry', es => es.some(e => /\(max\)/.test(e.textContent))));
+
+  // Optimization: a few iterations, then apply the best gain to the model
+  await menuItem('Optimization');
+  await page.evaluate(() => {
+    const d = document.getElementById('analysis-dialog');
+    d.querySelector('.frow input').value = '15';   // max evaluations
+    const sel = d.querySelector('.arows select');
+    sel.value = [ ...sel.options ].find(o => o.textContent === 'GainP.k#Value').value;
+    sel.dispatchEvent(new Event('change'));
+    [ ...d.querySelectorAll('button') ].find(b => b.textContent === 'Start optimization').click();
+  });
+  await page.waitForFunction(() => /Finished: \d+ evaluations/.test(document.getElementById('analysis-dialog').textContent), { timeout: 60000 });
+  await page.evaluate(() => [ ...document.querySelectorAll('#analysis-dialog button') ].find(b => b.textContent === 'Apply to model').click());
+  assert.ok(await page.$$eval('.msg', m => m.some(x => /Applied 1 optimized parameter/.test(x.textContent))));
+  await page.click('#analysis-dialog .close');
+});
+
 test('no browser console errors', { skip }, () => {
   assert.deepEqual(consoleErrors, []);
 });

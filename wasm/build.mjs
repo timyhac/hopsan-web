@@ -55,12 +55,15 @@ const sources = [
   ...sundialsC,
   join(hs, 'componentLibraries', 'defaultLibrary', 'defaultComponentLibraryInternal.cpp'),
   join(root, 'wasm', 'hopsan_wasm.cpp'),
+  // Hopsan's optimization library (unmodified) and its binding
+  ...walk(join(hs, 'Ops', 'src'), [ '.cpp' ]),
+  join(root, 'wasm', 'ops_binding.cpp'),
 ];
 
 const includes = [
   'HopsanCore/include', 'HopsanCore/dependencies/libnumhop/include', 'HopsanCore/dependencies/indexingcsvparser/include',
   'HopsanCore/dependencies/rapidxml', 'HopsanCore/dependencies/sundials/include', 'HopsanCore/dependencies/sundials-extra/include',
-  'HopsanCore/dependencies/sundials/src/sundials', 'componentLibraries/defaultLibrary',
+  'HopsanCore/dependencies/sundials/src/sundials', 'componentLibraries/defaultLibrary', 'Ops/include',
 ].map(p => '-I' + join(hs, p));
 
 const common = [ release ? '-O2' : '-O0', ...(release ? [] : [ '-g' ]), '-fwasm-exceptions',
@@ -113,6 +116,7 @@ await run(empp, [ ...common, ...objects.map(o => o.obj),
   '-o', join(outDir, 'hopsan.mjs'),
   '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sEXPORT_NAME=createHopsan', '-sENVIRONMENT=web,worker,node',
   '-sALLOW_MEMORY_GROWTH=1', '-sINITIAL_MEMORY=64MB', '-sSTACK_SIZE=4MB',
+  '-Wl,--wrap=clock_gettime',   // high-resolution timing for simulateAndMeasureTime (see hopsan_wasm.cpp)
   '-sEXPORTED_FUNCTIONS=_malloc,_free',
   '-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,HEAPF64,FS', '-sFORCE_FILESYSTEM=1',
 ]);

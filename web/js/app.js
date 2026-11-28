@@ -14,6 +14,7 @@ import { createRuns } from './panels/runs.js';
 import { createFrequencyDialog } from './panels/frequency.js';
 import { loadUnits } from './units.js';
 import { createMenus } from './panels/menus.js';
+import { createAnalysis } from './panels/analysis.js';
 import { importHpf, importSsv } from './params.js';
 
 const PLOT_KEY = 'hopsan-web:plots';
@@ -57,7 +58,7 @@ async function boot() {
     onDelete: () => diagram.deleteSelection(),
     onOpenSubsystem: el => store.navigate(m => m.enter(el)),
   });
-  menus = createMenus({ store, getDiagram: () => diagram, messages });
+  menus = createMenus({ store, getDiagram: () => diagram, messages, analysis: () => analysis });
   createLibrary({
     tree: $('lib-tree'), search: $('lib-search'), store,
     onAdd: (type, name, subtype) => {
@@ -94,6 +95,7 @@ store.on('results', showRuns);
 store.on('runs', showRuns);
 createRuns({ el: $('runs'), store, messages });
 const frequency = createFrequencyDialog({ el: $('freq-popup'), store, plots, messages });
+const analysis = createAnalysis({ el: $('analysis-dialog'), store, sim, plots, messages, getDiagram: () => diagram, setStatus });
 
 function renderBreadcrumb() {
   const path = store.model.path;

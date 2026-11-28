@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include <cstdio>
+#include <ctime>
 
 using namespace hopsan;
 
@@ -90,6 +91,8 @@ void appendPortVars(std::string &o, Port *port) {
             o += ",\"short\":"; jsonStr(o, d.shortname);
             o += ",\"quantity\":"; jsonStr(o, d.quantity);
             o += ",\"unit\":"; jsonStr(o, d.unit);
+            // Intensity/Flow mark the power variables (used for energy losses, as HopsanGUI's NodeInfo)
+            o += ",\"varType\":"; jsonStr(o, nodeDataVariableTypeAsString(d.varType));
             o += ",\"id\":"; jsonNum(o, double(d.id));
             o += '}';
         }
@@ -304,6 +307,41 @@ EMSCRIPTEN_KEEPALIVE const double *hw_node_values() {
 
 EMSCRIPTEN_KEEPALIVE void hw_set_node(int i, double value) {
     if (i >= 0 && size_t(i) < gNodes.size()) *gNodes[i] = value;
+}
+
+// HopsanCore measures component simulation times with clock_gettime(CLOCK_REALTIME) (its only use).
+// Emscripten's realtime clock has millisecond resolution, so route it to the high-resolution
+// monotonic clock (performance.now); only time differences are used. Linked with --wrap=clock_gettime.
+extern "C" int __real_clock_gettime(clockid_t id, struct timespec *ts);
+extern "C" int __wrap_clock_gettime(clockid_t id, struct timespec *ts) {
+    return __real_clock_gettime(id == CLOCK_REALTIME ? CLOCK_MONOTONIC : id, ts);
+}
+
+// Per-component simulation time over nSteps (as HopsanGUI's "Measure Simulation Times",
+// CoreSystemAccess::measureSimulationTime). Returns {ok, components: [{name, type, cqs, ms}], messages}
+EMSCRIPTEN_KEEPALIVE const char *hw_measure_times(int nSteps) {
+    gOut = "{\"ok\":";
+    bool ok = gSystem && gSystem->checkModelBeforeSimulation() && gSystem->initialize(0, 10) &&
+              gSystem->simulateAndMeasureTime(size_t(nSteps > 0 ? nSteps : 5));
+    if (gSystem) gSystem->finalize();
+    gOut += ok ? "true" : "false";
+    gOut += ",\"components\":[";
+    if (ok) {
+        bool first = true;
+        for (const HString &name : gSystem->getSubComponentNames()) {
+            Component *c = gSystem->getSubComponent(name);
+            if (!first) gOut += ',';
+            first = false;
+            gOut += "{\"name\":"; jsonStr(gOut, name);
+            gOut += ",\"type\":"; jsonStr(gOut, c->getTypeName());
+            gOut += ",\"cqs\":"; jsonStr(gOut, c->getTypeCQSString());
+            gOut += ",\"ms\":"; jsonNum(gOut, c->getMeasuredTime());
+            gOut += '}';
+        }
+    }
+    gOut += "],\"messages\":"; appendMessages(gOut);
+    gOut += '}';
+    return gOut.c_str();
 }
 
 // Apply a Hopsan parameter file (.hpf, in the virtual file system) to the loaded model with

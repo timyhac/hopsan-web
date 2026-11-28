@@ -20,6 +20,7 @@ export class HopsanEngine {
     this._nodeValues = fn('hw_node_values', 'number', []);
     this._setNode = fn('hw_set_node', null, [ 'number', 'number' ]);
     this._loadParams = fn('hw_load_parameter_file', 'number', [ 'string' ]);
+    this._measure = fn('hw_measure_times', 'string', [ 'number' ]);
   }
 
   /** Live access to node variables during a simulation (after initialize): [[path, port, name]] -> ids (-1 if not found) */
@@ -36,6 +37,23 @@ export class HopsanEngine {
     return Float64Array.from(ids, i => (i >= 0 ? raw[j++] : 0));
   }
   setNode(id, value) { if (id >= 0) this._setNode(id, value); }
+
+  /**
+   * Per-component simulation time of the loaded model (HopsanGUI "Measure Simulation Times").
+   * Browsers' timers are coarse (0.1-1 ms), so the step count is chosen to run about targetMs in total.
+   * Returns {ok, nSteps, components: [{name, type, cqs, ms}], messages}
+   */
+  measureTimes(targetMs = 1000) {
+    let n = 1000, res;
+    for (let i = 0; i < 4; i++) {
+      res = JSON.parse(this._measure(n));
+      if (!res.ok) return { ...res, nSteps: n };
+      const total = res.components.reduce((s, c) => s + c.ms, 0);
+      if (total >= targetMs * 0.5) break;
+      n = Math.min(5e6, Math.ceil(n * targetMs / Math.max(total, 1)));
+    }
+    return { ...res, nSteps: n };
+  }
 
   /** Apply a Hopsan parameter file (HPF text) to the loaded model with HopsanCore's reader; returns the number updated */
   loadParameterFile(text) {
@@ -85,6 +103,10 @@ export class HopsanEngine {
     const loaded = this.load(xml);
     const messages = [ ...loaded.messages ];
     if (!loaded.ok) return { ok: false, stage: 'load', messages };
+    // Parameter overrides [[component, name, value]] (e.g. sensitivity analysis samples)
+    for (const [ comp, name, value ] of opts.params || []) {
+      if (!this.setParameter(comp, name, value)) messages.push({ type: 'warning', text: `Could not set ${comp}.${name}` });
+    }
     const startTime = opts.startTime ?? loaded.startTime;
     const stopTime = opts.stopTime ?? loaded.stopTime;
     const init = this.initialize({ startTime, stopTime, timestep: opts.timestep ?? loaded.timestep, logSamples: opts.logSamples ?? 2048 });

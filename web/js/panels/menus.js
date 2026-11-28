@@ -25,7 +25,7 @@ function menu(button, items) {
   return { close };
 }
 
-export function createMenus({ store, getDiagram, messages }) {
+export function createMenus({ store, getDiagram, messages, analysis }) {
   const d = () => getDiagram();
 
   // View options persist in the browser
@@ -81,6 +81,15 @@ export function createMenus({ store, getDiagram, messages }) {
     { label: 'Diagram as PNG image', action: () => exporting('PNG', async () => download(`${name()}.png`, await diagramPng(d()), 'image/png')) },
     { label: 'Diagram as SVG (vector)', action: () => exporting('SVG', async () => download(`${name()}.svg`, await diagramSvg(d()), 'image/svg+xml')) },
     { label: 'Print diagram (or save as PDF)…', action: () => exporting('print', () => printDiagram(d(), name())) },
+  ]);
+
+  // Analysis menu (HopsanGUI: Sensitivity Analysis, Optimization, Calculate Losses, Measure Simulation Times)
+  menu($('btn-analysis-menu'), () => [
+    { label: 'Sensitivity analysis…', action: () => analysis().sensitivity() },
+    { label: 'Optimization…', action: () => analysis().optimization() },
+    '-',
+    { label: 'Energy losses (last simulation)…', disabled: !store.results, action: () => analysis().losses() },
+    { label: 'Measure simulation times…', action: () => analysis().measure() },
   ]);
 
   // ---- Find component (current system level) ----

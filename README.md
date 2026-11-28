@@ -38,6 +38,12 @@ built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
 - Models that read data files (CSV lookup tables, NumHop scripts): open them together with the
   `.hmf` (multi-select in *Open…*). For the bundled examples, these files are supplied automatically.
 - The current model and plot setup are autosaved in the browser.
+- Analysis menu (as in HopsanGUI):
+  - Sensitivity analysis: runs many simulations in parallel workers and plots min/max/mean envelopes.
+  - Optimization: Hopsan's Ops algorithms (Complex-RF, Nelder-Mead, particle swarm, differential
+    evolution, genetic, parameter sweep) with HopsanGUI's objective function templates.
+  - Energy losses per component.
+  - Simulation time per component.
 
 ## Layout
 
@@ -45,6 +51,7 @@ built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
 |---|---|
 | `hopsan-src/` | Upstream Hopsan source (git clone of github.com/Hopsan/hopsan, unmodified) |
 | `wasm/hopsan_wasm.cpp` | Thin C API over HopsanCore: load hmf, initialize, step, read logs (JSON plus raw doubles) |
+| `wasm/ops_binding.cpp` | Drives Hopsan's Ops optimization library; candidates are scored in JavaScript |
 | `wasm/build.mjs` | Compiles HopsanCore, its dependencies, the default library and the binding with `em++` |
 | `tools/sync-assets.mjs` | Copies Hopsan icons, appearance data, help and example models into `web/` |
 | `web/js/engine.js` | JS wrapper for the wasm module (shared by the worker and the tests) |
@@ -52,7 +59,9 @@ built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
 | `web/js/diagram.js`, `plot.js` | SVG schematic editor, canvas plots |
 | `web/js/store.js` | Open model, undo/redo, autosave; emits `model` / `edited` / `results` events |
 | `web/js/simclient.js`, `worker.js` | Simulation Web Worker and its main-thread client |
-| `web/js/panels/` | Library, properties, variables and messages panels |
+| `web/js/optimize.js`, `sensitivity.js`, `losses.js` | Analysis tools, translated from HopsanGUI |
+| `web/js/panels/` | Library, properties, variables, messages, runs and analysis panels |
+| `docs/UPSTREAM.md` | All non-UI custom code, why it exists, and which upstream code it follows |
 | `web/js/app.js`, `dom.js` | Bootstrap and wiring; `h()` element helper |
 | `test/` | `npm test`: see [Tests](#tests) |
 
@@ -114,13 +123,15 @@ The engine is unmodified HopsanCore 2.24.4, and the results have been checked ag
 - **Against Hopsan's own validation suite** (`hopsan-src/Models/*Validations`, reference results
   recorded with HopsanCLI): all 36 models pass Hopsan's 1% criterion. This runs in `npm test` and CI.
 
+For a list of everything custom outside the UI and why, see [docs/UPSTREAM.md](docs/UPSTREAM.md).
+
 Four of Hopsan's examples name a component `Time`, a name HopsanCore reserves. Native HopsanCLI
 refuses to load them. The web version renames such components on load (connections included) and
 says so in *Messages*.
 
 ## Tests
 
-`npm test` runs five suites:
+`npm test` runs these suites:
 
 | Suite | What it covers |
 |---|---|
@@ -128,6 +139,7 @@ says so in *Messages*.
 | `model` | Editing `.hmf` files and diagram geometry |
 | `ui` | The whole UI, simulated in jsdom against the real engine |
 | `validation` | Hopsan's validation suite; needs the `hopsan-src` submodule |
+| `analysis`, `tools` | Frequency response, data import, units; optimization, losses, sensitivity, timing against the engine |
 | `browser` | Real Firefox: mouse and touch input, layout at window widths from phone to desktop, console errors. Skipped if Firefox isn't found; set `FIREFOX_PATH` to point at one. |
 
 ## Known limitations
@@ -137,4 +149,4 @@ says so in *Messages*.
   to read them from.
 - About 1.5% of ports (ones Hopsan auto-places because the appearance file doesn't position them)
   are drawn at slightly different positions than in HopsanGUI. Connections still attach correctly.
-- No component animation, optimization or sensitivity-analysis tools (these are HopsanGUI features).
+- No HCOM scripting. Optimization uses the same Ops library through a dialog instead.

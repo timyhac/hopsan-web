@@ -1,6 +1,7 @@
 // Web Worker hosting the HopsanCore WebAssembly module, so simulations never block the UI.
 import createHopsan from '../wasm/hopsan.mjs';
 import { HopsanEngine } from './engine.js';
+import { runOptimization } from './optimize.js';
 
 let engine;
 let rt = null;   // real-time session: {ids}
@@ -29,8 +30,24 @@ self.onmessage = async ({ data: msg }) => {
           },
         });
         res.elapsed = (performance.now() - t0) / 1000;
+        if (msg.opts.only) res.vars = (res.vars || []).filter(v => msg.opts.only.includes(v.path));
         const transfer = [ res.time?.buffer, ...(res.vars || []).map(v => v.data.buffer) ].filter(Boolean);
         reply({ result: res }, transfer);
+        break;
+      }
+      case 'optimize': {
+        let last = 0;
+        const res = runOptimization(engine, msg.xml, msg.spec, (step, best, evaluations) => {
+          const now = performance.now();
+          if (now - last > 100) { last = now; self.postMessage({ id: msg.id, progress: { step, best, evaluations } }); }
+          return true;
+        });
+        reply({ result: res });
+        break;
+      }
+      case 'measure': {
+        const loaded = engine.load(msg.xml);
+        reply({ result: loaded.ok ? engine.measureTimes(msg.targetMs) : { ok: false, messages: loaded.messages } });
         break;
       }
       // Real-time simulation: initialize once, then advance step by step reading/writing node values

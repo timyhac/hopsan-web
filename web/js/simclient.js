@@ -55,6 +55,22 @@ export class SimClient {
     return (await this.#call('simulate', { xml, opts }, onProgress)).result;
   }
 
+  /** Optimization with Hopsan's Ops library (optimize.js); onProgress({step, best, evaluations}) */
+  async optimize(xml, spec, onProgress) {
+    return (await this.#call('optimize', { xml, spec }, onProgress)).result;
+  }
+
+  /** Per-component simulation times (HopsanGUI "Measure Simulation Times") */
+  async measure(xml, targetMs = 1000) {
+    return (await this.#call('measure', { xml, targetMs })).result;
+  }
+
+  /** Data files given to the core (for starting more workers) */
+  get files() { return [ ...this.#files ].map(([ name, data ]) => ({ name, data })); }
+
+  /** Stop the worker for good */
+  close() { this.#worker.terminate(); this.#rejectAll(new AbortedError()); }
+
   /** Real-time simulation (animation): start with node variables to watch [[path, port, name]], then step. */
   rtStart(xml, opts, nodes) { return this.#call('rt-start', { xml, opts, nodes }); }
   /** Apply input values [[slot, value]], advance to time t; resolves {ok, time, values} */
@@ -69,4 +85,25 @@ export class SimClient {
     this.boot().catch(() => {});
     this.#sendFiles([ ...this.#files ].map(([ name, data ]) => ({ name, data }))).catch(() => {});
   }
+}
+
+/**
+ * Several simulation workers for independent runs (sensitivity analysis), one per CPU core.
+ * map(tasks, run(client, task, index)) resolves to the results in task order.
+ */
+export class SimPool {
+  constructor(files = [], size = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1))) {
+    this.clients = Array.from({ length: size }, () => new SimClient());
+    this.ready = Promise.all(this.clients.map(c => c.addFiles(files)));
+  }
+  async map(tasks, run) {
+    await this.ready;
+    const out = new Array(tasks.length);
+    let next = 0;
+    await Promise.all(this.clients.map(async c => {
+      while (next < tasks.length) { const i = next++; out[i] = await run(c, tasks[i], i); }
+    }));
+    return out;
+  }
+  close() { for (const c of this.clients) c.close(); }
 }

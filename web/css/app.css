@@ -237,3 +237,36 @@ input.invalid { border-color: var(--danger); background: #fff3f2; }
 .port-inputs { display: flex; gap: 2px; grid-column: span 2; }
 .port-num { width: 33% !important; text-align: right; padding: 2px 3px; }
 .prow.head { color: var(--muted); font-size: 11px; }
+
+/* Analysis dialogs (sensitivity, optimization, losses, simulation times) */
+.analysis-dialog {
+  position: fixed; z-index: 30; left: 50%; top: 56px; transform: translateX(-50%);
+  width: min(620px, calc(100vw - 16px)); max-height: calc(100vh - 72px); overflow: auto; padding: 8px 10px;
+}
+.analysis-dialog .title { display: flex; justify-content: space-between; align-items: center; font-weight: 600; color: var(--text, inherit); }
+.analysis-dialog .close { border: none; background: none; cursor: pointer; font-size: 14px; }
+.analysis-dialog h4 { margin: 10px 0 4px; }
+.analysis-dialog .frow { display: grid; grid-template-columns: 170px 1fr; gap: 8px; align-items: center; margin: 4px 0; }
+.analysis-dialog .frow.buttons { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+.analysis-dialog .arow { display: grid; grid-template-columns: minmax(0, 1fr) 90px 90px 28px; gap: 6px; align-items: center; margin: 3px 0; }
+.analysis-dialog .arows .arow:has(> select:only-of-type):not(:has(input)) { grid-template-columns: minmax(0, 1fr) 28px; }
+.analysis-dialog .arows .arow:has(.aobj) { grid-template-columns: minmax(0, 1fr) 28px; }
+.analysis-dialog .arow.head { color: var(--muted); font-size: 11px; }
+.analysis-dialog .aobj { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.analysis-dialog .aobj .num { width: 52px; }
+.analysis-dialog .avars { display: contents; }
+.analysis-dialog select { min-width: 0; max-width: 100%; }
+.analysis-dialog .num { width: 100%; box-sizing: border-box; }
+.analysis-dialog .astatus { margin: 8px 0; color: var(--muted); min-height: 1.2em; }
+.analysis-dialog .icon { padding: 2px 6px; }
+.atable { border-collapse: collapse; width: 100%; margin: 6px 0; }
+.atable th, .atable td { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.atable td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.atable tr.added td.n { color: #1d8a3a; }
+.atable tr.lost td.n { color: #c0392b; }
+.atable tr.lost, .atable tr.added { cursor: pointer; }
+.atable tr.sum td { font-weight: 600; }
+@media (max-width: 560px) {
+  .analysis-dialog .frow { grid-template-columns: 1fr; gap: 2px; }
+  .analysis-dialog .arow { grid-template-columns: minmax(0, 1fr) 70px 70px 28px; }
+}
