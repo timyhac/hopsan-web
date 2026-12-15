@@ -221,7 +221,7 @@ function removeLibrary(name, { quiet = false } = {}) {
   if (!quiet) { messages.info(`Unloaded ${name}.`); refreshLibraries(); }
 }
 function refreshLibraries() {
-  if (!diagram) return;
+  if (!diagram || !store.model) return;   // boot loads saved libraries before a model is open
   library.render();
   diagram.render();
   properties.render();
