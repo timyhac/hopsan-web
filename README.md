@@ -35,6 +35,10 @@ built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
   - Pressure is shown in bar and flow in L/min.
   - CSV export and a "keep previous run" overlay.
   - Click a port after simulating to plot its variables.
+- User libraries of subsystems (HopsanGUI's *Load Library*): *Libraries ▾* in the component library
+  loads a library `.zip` or folder, and the browser keeps it for later visits. As in HopsanGUI, a
+  library subsystem placed in a model is linked, not copied. The model stores its subtype,
+  `external_path` and parameter values, and the engine reads the contents from the library.
 - Models that read data files (CSV lookup tables, NumHop scripts): open them together with the
   `.hmf` (multi-select in *Open…*). For the bundled examples, these files are supplied automatically.
 - The current model and plot setup are autosaved in the browser.
@@ -145,10 +149,12 @@ says so in *Messages*.
 
 ## Known limitations
 
-- Component libraries can't be loaded at run time: the default, extension and example libraries
-  are compiled in. No FMUs or multithreaded simulation.
-- Subsystems stored as separate `.hmf` files (`external_path`) don't load. The browser has no folder
-  to read them from.
+- Compiled (C++) component libraries can't be loaded at run time: the default, extension and
+  example libraries are compiled in. User libraries of subsystems do load (see above). No FMUs or
+  multithreaded simulation.
+- Subsystems stored as separate `.hmf` files (`external_path`) load only from a loaded library, matched
+  by subtype as HopsanGUI does. Other external files can't be read: the browser has no folder to look in.
+- Linked library subsystems can't be opened in the diagram (HopsanGUI locks them too).
 - About 1.5% of ports (ones Hopsan auto-places because the appearance file doesn't position them)
   are drawn at slightly different positions than in HopsanGUI. Connections still attach correctly.
 - No HCOM scripting. Optimization uses the same Ops library through a dialog instead.

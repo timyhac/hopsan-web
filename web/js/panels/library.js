@@ -11,7 +11,8 @@ export function createLibrary({ tree, search, store, onAdd }) {
   const item = a => {
     const icon = a.icons.user || a.icons.iso;
     return h('div', {
-      class: 'lib-item', draggable: true, title: `${a.type}\nDrag onto the diagram`,
+      class: 'lib-item', draggable: true,
+      title: `${a.linked ? `${a.subtype} · library subsystem from ${a.linked.library}` : a.type}\nDrag onto the diagram`,
       onDragStart: ev => {
         ev.dataTransfer.setData('application/x-hopsan-component', JSON.stringify({ type: a.type, name: a.name, subtype: a.subtype }));
         ev.dataTransfer.effectAllowed = 'copy';
@@ -25,17 +26,20 @@ export function createLibrary({ tree, search, store, onAdd }) {
   function render() {
     const filter = search.value.trim().toLowerCase();
     const groups = new Map();   // top category -> sub category -> [appearance]
+    const userLibs = new Set();   // categories of loaded user libraries: listed first, open
     for (const a of Object.values(store.appearance)) {
-      if (!store.ifaces[a.type] || a.category === 'builtin') continue;
+      if (a.linked) userLibs.add(a.category.split('/')[0]);
+      else if (!store.ifaces[a.type] || a.category === 'builtin') continue;
       if (filter && !`${a.name} ${a.type} ${a.category}`.toLowerCase().includes(filter)) continue;
       const [ top, ...rest ] = a.category.split('/');
       const subs = groups.get(top) || groups.set(top, new Map()).get(top);
       const sub = rest.join(' / ');
       (subs.get(sub) || subs.set(sub, []).get(sub)).push(a);
     }
-    const tops = [ ...groups ].sort(([ a ], [ b ]) => rank(a) - rank(b) || a.localeCompare(b));
+    const order = top => (userLibs.has(top) ? -1 : rank(top));
+    const tops = [ ...groups ].sort(([ a ], [ b ]) => order(a) - order(b) || a.localeCompare(b));
     tree.replaceChildren(...tops.map(([ top, subs ]) =>
-      section(top, !!filter || top === 'Hydraulic', [ ...subs ].sort(byKey).map(([ sub, items ]) => {
+      section(top, !!filter || top === 'Hydraulic' || userLibs.has(top), [ ...subs ].sort(byKey).map(([ sub, items ]) => {
         const nodes = items.sort((x, y) => x.name.localeCompare(y.name)).map(item);
         return sub ? section(sub, !!filter, nodes) : nodes;
       }))));

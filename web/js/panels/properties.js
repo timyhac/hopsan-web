@@ -3,6 +3,7 @@ import { h } from '../dom.js';
 import { markdown, renderEquations } from '../markdown.js';
 import { appearanceOf } from '../model.js';
 import * as editing from '../editing.js';
+import { linkedComponent } from '../userlib.js';
 
 const SHORTCUTS = [
   [ 'Add', 'drag from the library (or double-click it)' ], [ 'Connect', 'drag from a port to another port' ],
@@ -53,6 +54,7 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
     const name = el.getAttribute('name');
     const type = el.tagName === 'system' ? 'Subsystem' : el.getAttribute('typename');
     const iface = store.ifaces[type], app = appearanceOf(store.appearance, el);
+    const lib = linkedComponent(store.appearance, el), external = el.getAttribute('external_path');
     title.textContent = name;
 
     const nameInput = h('input', {
@@ -65,13 +67,16 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
     const nodes = [
       field('Name', nameInput),
       h('div', { class: 'type' }, `${app?.name || type} · ${type}${/^[CQS]$/.test(iface?.cqs) ? ` · ${iface.cqs}-type` : ''}`),
-      el.tagName === 'system' && h('button', { onClick: () => onOpenSubsystem(el) }, 'Open subsystem'),
+      el.tagName === 'system' && !lib && !external && h('button', { onClick: () => onOpenSubsystem(el) }, 'Open subsystem'),
+      // Linked subsystems (HopsanGUI library subsystems): contents come from the library, parameters from here
+      lib && h('p', { class: 'hint' }, `From the library "${lib.library}" (${lib.hmf}). Its contents are read from the library; set its parameters here.`),
+      !lib && external && h('p', { class: 'hint warn' }, `Linked to ${external}${el.getAttribute('subtypename') ? ` (${el.getAttribute('subtypename')})` : ''}. Load the library it comes from to simulate it.`),
     ];
     if (el.tagName === 'systemport') return nodes;
 
     // Parameter definitions come from the core; values from the model file when stored there
     const stored = new Map(m.params(el).map(p => [ p.name, p ]));
-    const defs = iface ? iface.params : [ ...stored.values() ];
+    const defs = lib ? lib.params : iface ? iface.params : [ ...stored.values() ];
     PARAM_GROUPS.forEach((group, g) => {
       const list = defs.filter(d => groupOf(d.name) === g);
       if (!list.length) return;

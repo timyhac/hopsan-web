@@ -45,6 +45,8 @@ export class SimClient {
     for (const f of files) this.#files.set(f.name, f.data.slice(0));
     return this.#sendFiles(files);
   }
+  /** Stop giving files to new or restarted workers (an unloaded library) */
+  removeFiles(names) { for (const n of names) this.#files.delete(n); }
   #sendFiles(files) {
     if (!files.length) return Promise.resolve();
     const copies = files.map(f => ({ name: f.name, data: f.data.slice(0) }));

@@ -39,6 +39,9 @@ input.invalid { border-color: var(--danger); background: #fff3f2; }
 .props { border-left: 1px solid var(--line); }
 .panel-head { padding: 8px 10px; font-weight: 600; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search { margin: 6px 8px; width: calc(100% - 16px); }
+.lib-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lib-head button { font-weight: normal; padding: 2px 6px; }
+.hint.warn { color: #9a5b00; }
 .tree { overflow: auto; flex: 1; min-height: 0; padding: 0 4px 8px; }
 .tree details > summary { cursor: pointer; padding: 3px 4px; border-radius: 3px; user-select: none; color: #39414d; }
 .tree details > summary:hover { background: #f0f2f5; }

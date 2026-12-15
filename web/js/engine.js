@@ -67,9 +67,15 @@ export class HopsanEngine {
   /** Load .hmf XML. Returns {ok, name, startTime, stopTime, timestep, messages} */
   load(xml) { return JSON.parse(this._load(xml)); }
 
-  /** Put a file (e.g. a CSV lookup table referenced by the model) in the core's working directory. */
+  /**
+   * Put a file in the core's file system: a data file (CSV table) the model references by name, or a
+   * library file under its folder path (e.g. "Modules/LVS08_DA.hmf", which external_path refers to).
+   * Models load from the root, so relative paths resolve from there.
+   */
   writeFile(name, data) {
-    this.m.FS.writeFile('/' + name.replace(/^.*[\\/]/, ''), data);
+    const parts = name.replace(/\\/g, '/').split('/').filter(p => p && p !== '.' && p !== '..');
+    if (parts.length > 1) this.m.FS.mkdirTree('/' + parts.slice(0, -1).join('/'));
+    this.m.FS.writeFile('/' + parts.join('/'), data);
   }
 
   setParameter(component, name, value) { return this._setParam(component || '', name, String(value)) === 1; }

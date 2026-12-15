@@ -6,6 +6,7 @@
 //   'results' new simulation results (or null)
 //   'runs'    runs imported, removed or overlay changed
 import { HopsanModel } from './model.js';
+import { engineXml } from './userlib.js';
 
 export const storage = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -133,6 +134,9 @@ class Store {
     on ? this.overlay.add(id) : this.overlay.delete(id);
     this.emit('runs');
   }
+
+  /** The model as the engine loads it, with library subsystems taken from their libraries (userlib.js) */
+  engineXml() { return engineXml(this.model, this.appearance); }
 
   /** The autosaved model, if any. */
   saved() {

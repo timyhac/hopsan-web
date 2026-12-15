@@ -82,8 +82,11 @@ Losses, objective functions and Bode would be the easiest first steps.
 
 - HCOM scripting. It is tied to HopsanGUI; optimization uses the same Ops library and objective
   templates, set up through a dialog instead of a script.
-- Loading component libraries at run time (user libraries, FMUs, code generation), which needs a
-  native compiler. Libraries shipped with Hopsan are compiled in at build time instead.
+- Loading compiled component libraries at run time (C++ user libraries, FMUs, code generation), which
+  needs a native compiler. Libraries shipped with Hopsan are compiled in at build time instead.
+  Libraries of subsystems (`.hmf` plus appearance files) do load, linked as in HopsanGUI
+  (`SystemObject::addModelObject`, `loadFunctions.cpp`): HopsanCore resolves `external_path` itself
+  once the library's files are written into its file system (`web/js/userlib.js`).
 - The Grafcet parts of the extension library, which are subsystems stored as separate `.hmf` files
   (external subsystems aren't supported yet).
 - Multithreaded simulation of a single model. Browsers support wasm threads only on specially

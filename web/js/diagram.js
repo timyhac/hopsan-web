@@ -1,6 +1,7 @@
 // SVG schematic editor for a HopsanModel, drawing components with Hopsan's own icons and
 // port placement (from the component appearance XML files).
-import { embeddedAppearance, appearanceOf } from './model.js';
+import { embeddedAppearance, appearanceOf, appearanceKey } from './model.js';
+import { isLinked } from './userlib.js';
 import * as editing from './editing.js';
 
 const CLIP_KEY = 'hopsan-web:clipboard';
@@ -72,8 +73,15 @@ export class Diagram {
     const iface = this.ifaces[type];
     let ports;
     if (tag === 'system') {
-      const emb = embeddedAppearance(compEl);
-      ports = Object.entries(emb?.ports || {}).map(([ n, p ]) => ({ name: n, ...p }));
+      // A library subsystem has its library's ports; an external one whose library isn't loaded
+      // gets ports for its connections, so they still show
+      const placed = app.linked ? app.ports : embeddedAppearance(compEl)?.ports || {};
+      ports = Object.entries(placed).map(([ n, p ]) => ({ name: n, ...p }));
+      if (compEl.hasAttribute('external_path') && !app.linked) {
+        const used = [ ...new Set(this.model.connections().flatMap(c => Object.values(this.model.connEnds(c)))
+          .filter(e => e.comp === name && !placed[e.port]).map(e => e.port)) ];
+        ports.push(...used.map((n, i) => ({ name: n, x: (i + 1) / (used.length + 1), y: 0, a: 270 })));
+      }
     } else {
       const names = iface ? iface.ports.map(p => p.name) : Object.keys(app.ports);
       // Port positions: moved in this model (saved in the .hmf), else the library's
@@ -281,7 +289,8 @@ export class Diagram {
 
   addComponent(type, displayName, clientX, clientY, subtype) {
     const iface = this.ifaces[type];
-    if (!iface) return;
+    const linked = this.appearance[appearanceKey(type, subtype)]?.linked;   // a library subsystem
+    if (!iface && !linked) return;
     const p = this.toScene({ clientX, clientY });
     // Step aside from components already at this spot (e.g. repeated double-click adds)
     while (this.model.components().some(c => { const q = this.model.pose(c); return Math.abs(q.x - p.x) < 15 && Math.abs(q.y - p.y) < 15; })) {
@@ -289,7 +298,9 @@ export class Diagram {
       p.y += 30;
     }
     let compEl;
-    this.change('Add ' + displayName, () => { compEl = this.model.addComponent(iface, displayName, p.x, p.y, subtype); });
+    this.change('Add ' + displayName, () => {
+      compEl = linked ? this.model.addLinkedSubsystem(linked, displayName, p.x, p.y) : this.model.addComponent(iface, displayName, p.x, p.y, subtype);
+    });
     this.render();
     this.select([ compEl ]);
   }
@@ -570,7 +581,8 @@ export class Diagram {
       // Pointer capture retargets dblclick to the <svg>, so look up what is under the pointer
       const hit = document.elementFromPoint?.(ev.clientX, ev.clientY) || ev.target;
       const compG = hit.closest?.('.comp');
-      if (compG && compG.__comp.tagName === 'system') this.hooks.enter(compG.__comp);
+      // Linked library subsystems are opened in their library, not in the model (as HopsanGUI)
+      if (compG && compG.__comp.tagName === 'system' && !isLinked(this.appearance, compG.__comp)) this.hooks.enter(compG.__comp);
     });
 
     svg.addEventListener('wheel', ev => {

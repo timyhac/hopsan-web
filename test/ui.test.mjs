@@ -40,7 +40,7 @@ w.SVGElement.prototype.getBBox = () => ({ x: 2400, y: 2400, width: 50, height: 5
 w.Element.prototype.setPointerCapture = () => {};
 Object.assign(globalThis, {
   window: w, document: w.document, DOMParser: w.DOMParser, XMLSerializer: w.XMLSerializer, Node: w.Node,
-  localStorage: w.localStorage, Worker: FakeWorker, requestAnimationFrame: f => setTimeout(f, 0),
+  localStorage: w.localStorage, innerWidth: w.innerWidth, Worker: FakeWorker, requestAnimationFrame: f => setTimeout(f, 0),
   ResizeObserver: class { observe() {} }, confirm: () => true, prompt: () => null,
   fetch: async url => {
     const file = new URL(decodeURIComponent(new URL(url, 'http://localhost/').pathname.slice(1)), web);
@@ -160,6 +160,117 @@ test('aborting a simulation restarts the worker and re-sends uploaded data files
   assert.ok(FakeWorker.instances.at(-2).terminated, 'old worker terminated');
   assert.ok(fresh.received.some(m => m.cmd === 'files' && m.files.some(f => f.name === 'table.csv')), 'uploaded file re-sent');
   assert.ok($$('.msg.warning').some(m => m.textContent.includes('aborted')));
+});
+
+// ---- user libraries of subsystems (HopsanGUI "Load Library"), linked as HopsanGUI links them ----
+const { deflateRawSync, crc32 } = await import('node:zlib');
+const { store } = await import('../web/js/store.js');
+
+/** A .zip of {path: text}; entries alternate between deflated and stored */
+function zip(entries) {
+  const local = [], central = [];
+  let offset = 0;
+  Object.entries(entries).forEach(([ name, text ], i) => {
+    const data = Buffer.from(text), packed = i % 2 ? data : deflateRawSync(data), nameBuf = Buffer.from(name);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(i % 2 ? 0 : 8, 8);
+    head.writeUInt32LE(crc32(data), 14); head.writeUInt32LE(packed.length, 18); head.writeUInt32LE(data.length, 22);
+    head.writeUInt16LE(nameBuf.length, 26);
+    const dir = Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50, 0); dir.writeUInt16LE(20, 4); dir.writeUInt16LE(20, 6); dir.writeUInt16LE(i % 2 ? 0 : 8, 10);
+    dir.writeUInt32LE(crc32(data), 16); dir.writeUInt32LE(packed.length, 20); dir.writeUInt32LE(data.length, 24);
+    dir.writeUInt16LE(nameBuf.length, 28); dir.writeUInt32LE(offset, 42);
+    local.push(head, nameBuf, packed);
+    central.push(dir, nameBuf);
+    offset += 30 + nameBuf.length + packed.length;
+  });
+  const size = central.reduce((s, b) => s + b.length, 0), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10);
+  end.writeUInt32LE(size, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([ ...local, ...central, end ]);
+}
+const sysport = (name, x) => `<systemport name="${name}" typename="HopsanGUIContainerPort" cqstype="hasNoCqsType"><hopsangui><pose x="${x}" y="0" a="0" flipped="false"/></hopsangui></systemport>`;
+// One subsystem: a laminar orifice whose Kc is the subsystem's parameter "Kc"
+const LIBRARY = {
+  'TestLib/TestLib.xml': `<hopsancomponentlibrary version="0.2"><id>test-lib</id><name>Test Library</name><componentxml>parts/Restrictor.xml</componentxml></hopsancomponentlibrary>`,
+  'TestLib/parts/Restrictor.xml': `<hopsanobjectappearance version="0.3"><modelobject typename="Subsystem" displayname="Restrictor" subtypename="TestRestrictor" hmffile="Restrictor.hmf">
+    <icons><icon path="Restrictor.svg" type="user" scale="1" iconrotation="ON"/></icons>
+    <ports><port name="In" x="0" y="0.5" a="180"/><port name="Out" x="1" y="0.5" a="0"/></ports></modelobject></hopsanobjectappearance>`,
+  'TestLib/parts/Restrictor.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#ddd"/></svg>',
+  'TestLib/parts/Restrictor.hmf': `<?xml version="1.0"?><hopsanmodelfile hmfversion="0.4" hopsanguiversion="2.23.1" hopsancoreversion="2.23.1">
+    <requirements><componentlibrary>HopsanDefaultComponentLibrary</componentlibrary></requirements>
+    <system name="Restrictor" typename="Subsystem" cqstype="Q" subtypename="">
+      <simulationtime start="0" stop="1" timestep="0.001" inherit_timestep="true"/>
+      <parameters><parameter name="Kc" value="1e-11" type="double" unit="m^5/Ns"/></parameters>
+      <objects>${sysport('In', 0)}${sysport('Out', 200)}
+        <component name="Orifice" typename="HydraulicLaminarOrifice"><parameters><parameter name="Kc#Value" value="Kc" type="double"/></parameters></component>
+      </objects>
+      <connections><connect startcomponent="In" startport="In" endcomponent="Orifice" endport="P1"/><connect startcomponent="Orifice" startport="P2" endcomponent="Out" endport="Out"/></connections>
+    </system></hopsanmodelfile>`,
+};
+
+test('a library of subsystems loads from a .zip, links into models and simulates', async () => {
+  click($('btn-new'));
+  const libFile = new File([ zip(LIBRARY) ], 'TestLib.zip');
+  Object.defineProperty($('file-open'), 'files', { value: [ libFile ], configurable: true });
+  $('file-open').dispatchEvent(new w.Event('change'));
+  await until(() => $$('.lib-item').some(i => i.textContent === 'Restrictor'));
+  const item = $$('.lib-item').find(i => i.textContent === 'Restrictor');
+  assert.match(item.querySelector('img').src, /^data:image\/svg\+xml;base64,/);
+  assert.equal(item.closest('details').querySelector('summary').textContent, 'Test Library');
+
+  item.dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
+  const el = comp('Restrictor').__comp;
+  assert.equal(el.tagName, 'system');
+  assert.equal(el.getAttribute('subtypename'), 'TestRestrictor');
+  assert.equal(el.getAttribute('external_path'), 'TestLib/parts/Restrictor.hmf');
+  assert.equal(el.querySelector('objects'), null, 'contents stay in the library');
+  assert.deepEqual($$('.port').filter(p => p.closest('.comp') === comp('Restrictor')).map(p => p.__port.name), [ 'In', 'Out' ]);
+
+  // The library's parameter, overridden in the model through the properties panel
+  select(comp('Restrictor'));
+  assert.ok($('props').textContent.includes('From the library "Test Library"'));
+  assert.ok(!$$('#props button').some(b => b.textContent === 'Open subsystem'));
+  const kc = $$('.prow').find(r => r.querySelector('label')?.textContent === 'Kc').querySelector('input');
+  assert.equal(kc.value, '1e-11');
+  kc.value = '2e-11';
+  kc.dispatchEvent(new w.Event('change'));
+
+  store.edit(m => {
+    const { ifaces } = store;
+    m.setParam(m.addComponent(ifaces.HydraulicPressureSourceC, 'Source', 2400, 2500), 'p#Value', '1e7');
+    m.addComponent(ifaces.HydraulicTankC, 'Tank', 2600, 2500);
+    m.addConnection({ comp: 'Source', port: 'P1' }, { comp: 'Restrictor', port: 'In' });
+    m.addConnection({ comp: 'Restrictor', port: 'Out' }, { comp: 'Tank', port: 'P1' });
+    m.setSimTime({ stop: '0.1', timestep: '1e-4' });
+  });
+  comp('Restrictor').dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
+  assert.equal($('breadcrumb').textContent, '', 'linked subsystems are not opened in the model');
+
+  await simulate();
+  assert.match($('status').textContent, /^Simulated/, $$('.msg.error').map(m => m.textContent).join('\n'));
+  const q = store.results.byPath.get('Tank#P1#Flow').data.at(-1);
+  const expected = 2e-11 * (1e7 - 1e5);   // into the tank, with the model's Kc (not the library default)
+  assert.ok(Math.abs(q - expected) / Math.abs(expected) < 1e-6, `q=${q}, expected ${expected}`);
+  assert.ok(store.results.vars.some(v => v.path === 'Restrictor|Orifice#P1#Flow'), 'library contents are simulated');
+});
+
+test('a model whose library is unloaded warns, and simulates again once it is reloaded', async () => {
+  const xml = store.model.serialize();
+  click($('btn-libraries'));
+  click($$('.popup.menu .item').find(i => i.textContent.includes('Unload TestLib.zip')));
+  assert.ok(!$$('.lib-item').some(i => i.textContent === 'Restrictor'));
+  assert.ok(comp('Restrictor').querySelectorAll('.port').length >= 2, 'ports of connections still drawn');
+
+  store.open(new (await import('../web/js/model.js')).HopsanModel(xml));
+  assert.ok($$('.msg.warning').some(m => m.textContent.includes("library subsystems that aren't loaded: Restrictor (TestRestrictor)")));
+
+  const libFile = new File([ zip(LIBRARY) ], 'TestLib.zip');
+  Object.defineProperty($('lib-open'), 'files', { value: [ libFile ], configurable: true });
+  $('lib-open').dispatchEvent(new w.Event('change'));
+  await until(() => $$('.lib-item').some(i => i.textContent === 'Restrictor'));
+  await simulate();
+  assert.match($('status').textContent, /^Simulated/);
 });
 
 test('no uncaught errors', () => {
