@@ -62,7 +62,7 @@ export function createAnimationBar({ store, sim, getDiagram, messages }) {
     const id = ++session;
     const s = store.model.simTime;
     const opts = { startTime: +s.start, stopTime: +s.stop, timestep: +s.timestep };
-    const res = await sim.rtStart(store.model.serialize(), opts, animator.nodeList());
+    const res = await sim.rtStart(store.engineXml(), opts, animator.nodeList());
     if (session !== id) return;
     if (!res.ok) { messages.add([ { type: 'error', text: 'Could not start the real-time simulation.' }, ...res.messages ], true); stop(); return; }
     simTime = opts.startTime;

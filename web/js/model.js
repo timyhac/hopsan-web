@@ -164,6 +164,26 @@ export class HopsanModel {
     return el;
   }
 
+  /**
+   * Add a library subsystem (userlib.js), linked as HopsanGUI does: the model keeps its subtype, the
+   * path of the library's .hmf and its parameter values; the contents stay in the library.
+   */
+  addLinkedSubsystem(lib, displayName, x, y) {
+    const el = this.doc.createElement('system');
+    el.setAttribute('typename', 'Subsystem');
+    el.setAttribute('subtypename', lib.subtype);
+    el.setAttribute('name', this.uniqueName(displayName || lib.subtype));
+    el.setAttribute('cqstype', lib.cqs);
+    el.setAttribute('disabled', 'false');
+    el.setAttribute('locked', 'false');
+    el.setAttribute('external_path', lib.hmf);
+    el.appendChild(this.doc.createElement('parameters'));
+    for (const p of lib.params) this.setParam(el, p.name, p.value, p);
+    this.ensure(this.system, 'objects', true).appendChild(el);
+    this.setPose(el, { x, y, a: 0, flipped: false });
+    return el;
+  }
+
   rename(el, newName, sys = this.system) {
     const old = el.getAttribute('name');
     const name = this.uniqueName(newName, sys);

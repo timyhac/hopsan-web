@@ -115,7 +115,7 @@ export function createAnalysis({ el, store, sim, plots, messages, getDiagram, se
       if (!ps.length || !outs.length) { status.textContent = 'Choose at least one parameter and one output.'; return; }
       const spec = ps.map(p => (dist.value === 'normal' ? { ...p, mean: p.a, sigma: p.b } : { ...p, min: p.a, max: p.b }));
       const samples = sampleParameters(spec, n, dist.value);
-      const xml = store.model.serialize(), opts = { ...simOpts(), only: outs };
+      const xml = store.engineXml(), opts = { ...simOpts(), only: outs };
       const pool = new SimPool(sim.files);
       const env = new Envelope(outs);
       let done = 0, failed = 0, stopped = false;
@@ -219,7 +219,7 @@ export function createAnalysis({ el, store, sim, plots, messages, getDiagram, se
       const t0 = performance.now();
       try {
         await client.addFiles(sim.files);
-        const r = await client.optimize(store.model.serialize(), spec, p => {
+        const r = await client.optimize(store.engineXml(), spec, p => {
           status.textContent = `Iteration ${p.step} · ${p.evaluations} evaluations · best objective ${fmt(p.best)}`;
         });
         messages.add([ { type: 'sep', text: `Optimization of "${store.model.name}" — ${new Date().toLocaleTimeString()}` },
@@ -281,7 +281,7 @@ export function createAnalysis({ el, store, sim, plots, messages, getDiagram, se
     const status = h('div', { class: 'astatus' }, 'Measuring (about 1 s of simulation)…');
     show('Simulation time per component', status);
     try {
-      const r = await sim.measure(store.model.serialize(), 1000);
+      const r = await sim.measure(store.engineXml(), 1000);
       if (!r.ok) { status.textContent = 'The model could not be simulated — see Messages.'; messages.add(r.messages || [], true); return; }
       const total = r.components.reduce((s, c) => s + c.ms, 0) || 1;
       const byType = new Map();

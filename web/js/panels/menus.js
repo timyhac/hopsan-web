@@ -7,7 +7,7 @@ import { diagramSvg, diagramPng, printDiagram } from '../export.js';
 const VIEW_KEY = 'hopsan-web:view';
 
 /** A popup menu under a button. items(): [{label, key?, checked?, action} | '-'] */
-function menu(button, items) {
+export function menu(button, items) {
   const pop = h('div', { class: 'popup menu', hidden: true });
   document.body.appendChild(pop);
   const close = () => { pop.hidden = true; };

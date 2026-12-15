@@ -16,7 +16,7 @@
       <button id="btn-open" title="Open a .hmf model file">Open…</button>
       <button id="btn-save" title="Download the model as .hmf (Ctrl+S)">Save</button>
       <button id="btn-export-menu" title="Export parameters (HPF, SSV) or the diagram (PNG, SVG, print/PDF)">Export &#9662;</button>
-      <input id="file-open" type="file" accept=".hmf,.xml,.hpf,.ssv,.csv,.txt" hidden>
+      <input id="file-open" type="file" accept=".hmf,.xml,.hpf,.ssv,.csv,.txt,.zip" hidden>
       <select id="sel-example" title="Hopsan example models"><option value="">Examples…</option></select>
     </div>
     <div class="group sim-settings">
@@ -38,7 +38,9 @@
 
   <main class="layout">
     <aside class="panel library">
-      <div class="panel-head">Component library</div>
+      <div class="panel-head lib-head">Component library <button id="btn-libraries" title="Load a Hopsan library of subsystems (.zip or folder), or unload one">Libraries &#9662;</button></div>
+      <input id="lib-open" type="file" accept=".zip" multiple hidden>
+      <input id="lib-open-folder" type="file" webkitdirectory hidden>
       <input id="lib-search" class="search" placeholder="Search components…">
       <div id="lib-tree" class="tree"></div>
     </aside>

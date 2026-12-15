@@ -13,9 +13,10 @@ import { createAnimationBar } from './panels/animationbar.js';
 import { createRuns } from './panels/runs.js';
 import { createFrequencyDialog } from './panels/frequency.js';
 import { loadUnits } from './units.js';
-import { createMenus } from './panels/menus.js';
+import { createMenus, menu } from './panels/menus.js';
 import { createAnalysis } from './panels/analysis.js';
 import { importHpf, importSsv } from './params.js';
+import { unzip, parseLibraries, appearanceFor, missingLinks, librarySaves } from './userlib.js';
 
 const PLOT_KEY = 'hopsan-web:plots';
 const DEFAULT_EXAMPLE = 'models/Position Servo.hmf';
@@ -24,7 +25,7 @@ const sim = new SimClient();
 const plots = new PlotArea($('plots'), { onChange: () => storage.set(PLOT_KEY, JSON.stringify(plots.state())) });
 const messages = createMessages({ box: $('messages'), badge: $('msg-count'), reveal: () => showBottomTab('messages') });
 const variables = createVariables({ tree: $('var-tree'), search: $('var-search'), menu: $('port-menu'), view: $('view-diagram'), store, plots });
-let diagram, properties, menus;
+let diagram, properties, menus, library;
 const animation = createAnimationBar({ store, sim, getDiagram: () => diagram, messages });
 
 const setStatus = text => { $('status').textContent = $('status').title = text; };
@@ -59,14 +60,17 @@ async function boot() {
     onOpenSubsystem: el => store.navigate(m => m.enter(el)),
   });
   menus = createMenus({ store, getDiagram: () => diagram, messages, analysis: () => analysis });
-  createLibrary({
+  library = createLibrary({
     tree: $('lib-tree'), search: $('lib-search'), store,
     onAdd: (type, name, subtype) => {
       const r = $('diagram').getBoundingClientRect();
       diagram.addComponent(type, name, r.left + r.width / 2, r.top + r.height / 2, subtype);
       document.body.classList.remove('show-library');
     },
-  }).render();
+  });
+  // User libraries loaded in earlier visits, before the autosaved model so its library subsystems resolve
+  for (const pkg of await librarySaves.all()) await addLibrary(pkg.name, pkg.files, { save: false, quiet: true });
+  library.render();
   $('sel-example').append(...examples.map(ex => h('option', { value: ex.file, title: ex.description }, ex.name)));
   setStatus(`HopsanCore ${core.version} (WebAssembly) · ${core.library.length} components`);
 
@@ -79,6 +83,7 @@ async function boot() {
 // ---------------- reacting to model changes ----------------
 store.on('model', ({ fit, opened, keepPlots }) => {
   if (opened && !keepPlots) plots.clear();
+  if (opened) warnMissingLibraries();
   diagram.setModel(store.model, { fit });
   renderSimSettings();
   renderBreadcrumb();
@@ -138,6 +143,9 @@ async function sidecarFiles(model, baseUrl) {
 }
 
 async function openFiles(files) {
+  // Libraries first, so a model opened with them finds its library subsystems
+  for (const f of files.filter(f => /\.zip$/i.test(f.name))) await loadLibraryZip(f);
+  files = files.filter(f => !/\.zip$/i.test(f.name));
   const hmf = files.find(f => /\.(hmf|xml)$/i.test(f.name));
   const paramFiles = files.filter(f => /\.(hpf|ssv)$/i.test(f.name));
   const data = files.filter(f => f !== hmf && !paramFiles.includes(f));
@@ -166,6 +174,76 @@ async function openModelFile(hmf) {
   } catch (e) {
     messages.error(`${hmf.name}: ${e.message}`);
   }
+}
+
+// ---------------- user libraries (HopsanGUI "Load Library"; see userlib.js) ----------------
+const libraries = new Map();   // package name (zip or folder) -> {libraries, files}
+
+/** Load a library package: files is Map(path -> Uint8Array). Replaces a package of the same name. */
+async function addLibrary(name, files, { save = true, quiet = false } = {}) {
+  const { libraries: libs, warnings } = parseLibraries(files);
+  const comps = libs.flatMap(l => l.components);
+  const notes = warnings.map(text => ({ type: 'warning', text: `${name}: ${text}` }));
+  if (!comps.length) {
+    messages.add([ { type: 'error', text: `${name}: no library subsystems found. A library has a <hopsancomponentlibrary> file listing subsystem appearance files (.xml with an hmffile).` }, ...notes ], true);
+    return false;
+  }
+  if (libraries.has(name)) removeLibrary(name, { quiet: true });
+  for (const c of comps) {
+    const key = appearanceKey('Subsystem', c.subtype);
+    if (store.appearance[key]?.linked) notes.push({ type: 'warning', text: `${c.subtype} is also in "${store.appearance[key].linked.library}"; using the one from "${c.library}".` });
+    store.appearance[key] = appearanceFor(c);
+  }
+  // The engine reads the library's models from its file system, with the package's folder layout
+  await sim.addFiles([ ...files ].filter(([ p ]) => /\.hmf$/i.test(p)).map(([ p, d ]) => ({ name: p, data: d.slice().buffer })));
+  libraries.set(name, { libraries: libs, files });
+  const saved = save ? await librarySaves.put({ name, files }) : true;
+  if (!quiet || notes.length) {
+    messages.add([
+      !quiet && { type: 'info', text: `Loaded ${libs.map(l => `"${l.name}" (${l.components.length})`).join(', ')} from ${name}.` },
+      !saved && { type: 'warning', text: `${name}: couldn't save the library in this browser; load it again next visit.` },
+      ...notes,
+    ].filter(Boolean), notes.length > 0);
+  }
+  refreshLibraries();
+  return true;
+}
+function removeLibrary(name, { quiet = false } = {}) {
+  const pkg = libraries.get(name);
+  if (!pkg) return;
+  for (const c of pkg.libraries.flatMap(l => l.components)) {
+    const key = appearanceKey('Subsystem', c.subtype);
+    if (store.appearance[key]?.linked === c) delete store.appearance[key];
+  }
+  sim.removeFiles([ ...pkg.files.keys() ]);
+  libraries.delete(name);
+  librarySaves.remove(name);
+  if (!quiet) { messages.info(`Unloaded ${name}.`); refreshLibraries(); }
+}
+function refreshLibraries() {
+  if (!diagram) return;
+  library.render();
+  diagram.render();
+  properties.render();
+}
+async function loadLibraryZip(file) {
+  try {
+    await addLibrary(file.name, await unzip(await file.arrayBuffer()));
+  } catch (e) {
+    messages.error(`${file.name}: ${e.message}`);
+  }
+}
+/** A library picked as a folder: paths from the folder (webkitRelativePath) */
+async function loadLibraryFolder(files) {
+  if (!files.length) return;
+  const name = (files[0].webkitRelativePath || files[0].name).split('/')[0];
+  const map = new Map(await Promise.all(files.map(async f => [ f.webkitRelativePath || f.name, new Uint8Array(await f.arrayBuffer()) ])));
+  await addLibrary(name, map);
+}
+function warnMissingLibraries() {
+  const missing = missingLinks(store.model, store.appearance);
+  if (!missing.length) return;
+  messages.add([ { type: 'warning', text: `This model uses library subsystems that aren't loaded: ${missing.map(m => `${m.name} (${m.subtype || m.path})`).join(', ')}. Load their library (Libraries ▾ in the component library) to see and simulate them.` } ], true);
 }
 
 // ---------------- simulation ----------------
@@ -202,7 +280,7 @@ async function simulate() {
   setRunning(true);
   setStatus('Simulating…');
   try {
-    const result = await sim.simulate(store.model.serialize(), opts, p => { $('progress-bar').style.width = (p * 100).toFixed(1) + '%'; });
+    const result = await sim.simulate(store.engineXml(), opts, p => { $('progress-bar').style.width = (p * 100).toFixed(1) + '%'; });
     messages.add([ { type: 'sep', text: `Simulation of "${store.model.name}" — ${new Date().toLocaleTimeString()}` }, ...result.messages ],
       !result.ok || result.messages.some(m => m.type === 'error' || m.type === 'fatal'));
     if (result.vars?.length && result.time.length) {
@@ -292,6 +370,22 @@ const toggleDrawer = (show, hide) => () => {
 $('btn-show-library').addEventListener('click', toggleDrawer('show-library', 'show-props'));
 $('btn-show-props').addEventListener('click', toggleDrawer('show-props', 'show-library'));
 $('drawer-backdrop').addEventListener('click', () => document.body.classList.remove('show-library', 'show-props'));
+
+menu($('btn-libraries'), () => [
+  { label: 'Load library (.zip)…', action: () => $('lib-open').click() },
+  { label: 'Load library folder…', action: () => $('lib-open-folder').click() },
+  ...(libraries.size ? [ '-', ...[ ...libraries.keys() ].map(name => ({ label: `Unload ${name}`, action: () => removeLibrary(name) })) ] : []),
+]);
+$('lib-open').addEventListener('change', ev => {
+  const files = [ ...ev.target.files ];
+  ev.target.value = '';
+  (async () => { for (const f of files) await loadLibraryZip(f); })();
+});
+$('lib-open-folder').addEventListener('change', ev => {
+  const files = [ ...ev.target.files ];
+  ev.target.value = '';
+  loadLibraryFolder(files).catch(e => messages.error(e.message));
+});
 
 $('file-open').multiple = true;
 $('file-open').addEventListener('change', ev => {
