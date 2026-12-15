@@ -88,7 +88,8 @@ const portsOf = modelobject => Object.fromEntries(kids(kid(modelobject, 'ports')
 /**
  * Find the libraries among a set of files (a zip's contents or picked files): Map(path -> bytes).
  * Returns {libraries: [{name, id, components}], warnings}. A component:
- * {subtype, name, library, hmf (path of its model), icon {path (data URL), w, h, scale, rotate}, ports, params, cqs}
+ * {subtype, name, library, hmf (path of its model), icon {path (data URL), w, h, scale, rotate}, ports, params, cqs,
+ *  system (the model's <system> element)}
  */
 export function parseLibraries(files) {
   const warnings = [];
@@ -146,7 +147,7 @@ export function parseLibraries(files) {
       name: p.getAttribute('name'), value: p.getAttribute('value') ?? '', unit: p.getAttribute('unit') || '',
       type: p.getAttribute('type') || 'double', description: p.getAttribute('description') || '',
     }));
-    return { subtype, name: display, library: libName, hmf, icon, ports, params, cqs: sys.getAttribute('cqstype') || 'UndefinedCQSType' };
+    return { subtype, name: display, library: libName, hmf, icon, ports, params, cqs: sys.getAttribute('cqstype') || 'UndefinedCQSType', system: sys };
   }
 }
 
@@ -166,6 +167,72 @@ export function linkedComponent(appearance, el) {
 }
 /** A subsystem read from another file (a loaded library, or an external .hmf) rather than the model */
 export const isLinked = (appearance, el) => el.tagName === 'system' && (el.hasAttribute('external_path') || !!linkedComponent(appearance, el));
+
+/**
+ * A library subsystem's contents, to look at: a copy of the library's <system>, named as the model's
+ * subsystem and with its parameter values, that is not part of the model (HopsanGUI shows library
+ * subsystems read-only). model.libraryView finds it on the navigation path.
+ */
+export function libraryView(model, lib, instance) {
+  const view = librarySystem(model, lib, instance);
+  view.__library = lib;
+  view.__instance = instance;
+  return view;
+}
+
+/**
+ * HopsanGUI's "Load As Internal System": an editable copy of a library subsystem to put in place of
+ * the model's linked one. It keeps the model's name, position and parameter values, and the library's
+ * icon and port positions; its subtype is cleared so it is no longer taken from the library.
+ * Library subsystems inside it stay linked.
+ */
+export function embeddedCopy(model, lib, instance) {
+  const copy = librarySystem(model, lib, instance);
+  copy.removeAttribute('external_path');
+  copy.setAttribute('subtypename', '');
+  for (const a of [ 'disabled', 'locked' ]) if (instance.hasAttribute(a)) copy.setAttribute(a, instance.getAttribute(a));
+  const gui = model.ensure(copy, 'hopsangui');
+  for (const tag of [ 'pose', 'nametext' ]) {
+    kid(gui, tag)?.remove();
+    const own = kid(kid(instance, 'hopsangui'), tag);
+    if (own) gui.insertBefore(own.cloneNode(true), gui.firstChild);
+  }
+  kid(gui, 'hopsanobjectappearance')?.remove();
+  const x = (tag, attrs, parent) => {
+    const e = model.doc.createElement(tag);
+    for (const [ k, v ] of Object.entries(attrs)) e.setAttribute(k, v);
+    parent.appendChild(e);
+    return e;
+  };
+  const appearance = x('hopsanobjectappearance', { version: '0.3' }, gui);
+  const mo = x('modelobject', { typename: 'Subsystem', subtypename: '', displayname: lib.name }, appearance);
+  if (lib.icon) x('icon', { type: 'user', path: lib.icon.path, scale: lib.icon.scale, iconrotation: lib.icon.rotate ? 'ON' : 'OFF' }, x('icons', {}, mo));
+  const ports = x('ports', {}, mo);
+  for (const [ name, p ] of Object.entries(lib.ports)) x('port', { name, x: p.x, y: p.y, a: p.a }, ports);
+  return copy;
+}
+
+function librarySystem(model, lib, instance) {
+  const sys = model.doc.importNode(lib.system, true);
+  sys.setAttribute('name', instance.getAttribute('name'));
+  for (const p of model.params(instance)) model.setParam(sys, p.name, p.value);
+  return sys;
+}
+
+/** The icon saved in a subsystem's own appearance when it is a data URL (an editable copy's), sized from the image */
+const iconSizes = new Map();
+export function embeddedIcon(el) {
+  const ic = kid(kid(kid(kid(kid(el, 'hopsangui'), 'hopsanobjectappearance'), 'modelobject'), 'icons'), 'icon');
+  const path = ic?.getAttribute('path') || '';
+  if (!path.startsWith('data:')) return null;
+  if (!iconSizes.has(path)) {
+    let size = { w: 60, h: 40 };
+    const m = path.match(/^data:image\/svg\+xml;base64,(.*)$/);
+    if (m) try { size = iconSize('icon.svg', Uint8Array.from(atob(m[1].slice(0, 5460)), c => c.charCodeAt(0))); } catch { /* default size */ }
+    iconSizes.set(path, size);
+  }
+  return { path, ...iconSizes.get(path), scale: +(ic.getAttribute('scale') || 1), rotate: ic.getAttribute('iconrotation') !== 'OFF' };
+}
 
 /**
  * The model as the engine should load it: every subsystem whose library is loaded points at the

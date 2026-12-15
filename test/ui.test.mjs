@@ -271,7 +271,8 @@ test('a library of subsystems loads from a .zip, links into models and simulates
     m.setSimTime({ stop: '0.1', timestep: '1e-4' });
   });
   comp('Restrictor').dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
-  assert.equal($('breadcrumb').textContent, '', 'linked subsystems are not opened in the model');
+  assert.equal($('breadcrumb').textContent, 'Untitled › Restrictor', 'opened read-only, from the library');
+  click($$('#breadcrumb a').find(a => a.textContent === 'Untitled'));
 
   await simulate();
   assert.match($('status').textContent, /^Simulated/, $$('.msg.error').map(m => m.textContent).join('\n'));
@@ -298,6 +299,78 @@ test('a model whose library is unloaded warns, and simulates again once it is re
   await until(() => $$('.lib-item').some(i => i.textContent === 'Restrictor'));
   await simulate();
   assert.match($('status').textContent, /^Simulated/);
+});
+
+test('a library subsystem opens read-only, and an editable copy can be changed, saved and undone', async () => {
+  const kcInside = () => comp('Orifice').__comp.querySelector('parameter[name="Kc#Value"]').getAttribute('value');
+  comp('Restrictor').dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
+  assert.equal($('breadcrumb').textContent, 'Untitled › Restrictor');
+  assert.ok(!$('library-banner').hidden);
+  assert.match($('library-banner').textContent, /Library subsystem "Restrictor" from "Test Library" \(read-only\)/);
+  assert.ok(comp('Orifice'), 'the library\'s contents are shown');
+  assert.equal(store.model.serialize().includes('HydraulicLaminarOrifice'), false, 'and are not copied into the model');
+
+  // Read-only: no deleting, and the panel's fields are disabled
+  const before = store.history().length;
+  select(comp('Orifice'));
+  $('diagram').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+  assert.ok(comp('Orifice'), 'not deleted');
+  assert.equal(store.history().length, before, 'no edit recorded');
+  assert.ok($$('#props input').length && $$('#props input').every(i => i.disabled));
+  assert.ok($('props').textContent.includes('Read-only: part of the library subsystem "Restrictor"'));
+
+  // Make an editable copy from the banner: still looking at it, now editable
+  click($$('#library-banner button').find(b => b.textContent === 'Make editable copy'));
+  assert.ok($('library-banner').hidden);
+  assert.equal($('breadcrumb').textContent, 'Untitled › Restrictor');
+  const sys = store.model.root.querySelector('system[name="Restrictor"]');
+  assert.equal(sys.hasAttribute('external_path'), false);
+  assert.equal(sys.getAttribute('subtypename'), '');
+  assert.ok(sys.querySelector('objects > component[name="Orifice"]'), 'contents copied into the model');
+  assert.equal(sys.querySelector(':scope > parameters > parameter[name="Kc"]').getAttribute('value'), '2e-11', 'the model\'s parameter value kept');
+  assert.equal(kcInside(), 'Kc');
+
+  select(comp('Orifice'));
+  const input = $$('.prow').find(r => r.querySelector('label')?.textContent === 'Kc').querySelector('input');
+  assert.equal(input.disabled, false);
+  input.value = '4e-11';
+  input.dispatchEvent(new w.Event('change'));
+  click($$('#breadcrumb a').find(a => a.textContent === 'Untitled'));
+  assert.match(comp('Restrictor').querySelector('image').getAttribute('href'), /^data:image\/svg\+xml;base64,/, 'library icon kept');
+  assert.deepEqual($$('.port').filter(p => p.closest('.comp') === comp('Restrictor')).map(p => p.__port.name), [ 'In', 'Out' ]);
+  await simulate();
+  const flow = () => store.results.byPath.get('Tank#P1#Flow').data.at(-1);
+  assert.ok(Math.abs(flow() - 4e-11 * (1e7 - 1e5)) < 1e-12, `q=${flow()}`);
+
+  // Saved and opened again: still the edited copy, and it needs no library
+  const xml = store.model.serialize();
+  click($('btn-libraries'));
+  click($$('.popup.menu .item').find(i => i.textContent.includes('Unload TestLib.zip')));
+  const warnings = $$('.msg.warning').length;
+  store.open(new (await import('../web/js/model.js')).HopsanModel(xml));
+  assert.equal($$('.msg.warning').length, warnings, 'no missing-library warning');
+  await simulate();
+  assert.ok(Math.abs(flow() - 4e-11 * (1e7 - 1e5)) < 1e-12, `q=${flow()}`);
+
+  // From the properties panel, on a newly added library subsystem; undo links it again
+  const libFile = new File([ zip(LIBRARY) ], 'TestLib.zip');
+  Object.defineProperty($('lib-open'), 'files', { value: [ libFile ], configurable: true });
+  $('lib-open').dispatchEvent(new w.Event('change'));
+  await until(() => $$('.lib-item').some(i => i.textContent === 'Restrictor'));
+  $$('.lib-item').find(i => i.textContent === 'Restrictor').dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
+  const added = () => store.model.root.querySelector('system[name="Restrictor_1"]');
+  assert.equal(added().getAttribute('subtypename'), 'TestRestrictor');
+  select(comp('Restrictor_1'));
+  click($$('#props button').find(b => b.textContent === 'Make editable copy'));
+  assert.equal($('breadcrumb').textContent, '');
+  assert.equal(added().getAttribute('subtypename'), '');
+  select(comp('Restrictor_1'));
+  click($$('#props button').find(b => b.textContent === 'Open subsystem'));
+  assert.equal($('breadcrumb').textContent, 'Untitled › Restrictor_1');
+  store.undo();
+  assert.equal($('breadcrumb').textContent, '', 'undo does not open the linked subsystem in the model');
+  assert.equal(added().getAttribute('subtypename'), 'TestRestrictor');
+  assert.ok(added().hasAttribute('external_path'));
 });
 
 test('no uncaught errors', () => {

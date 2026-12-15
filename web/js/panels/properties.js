@@ -16,8 +16,8 @@ const PARAM_GROUPS = [ 'Parameters', 'Input variables', 'Start values' ];
 const groupOf = name => !name.includes('#') ? 0 : name.endsWith('#Value') ? 1 : 2;
 const validValue = (type, v) => type !== 'double' || v === '' || isFinite(Number(v)) || /^[A-Za-z_][\w.]*$/.test(v);
 
-/** onDelete(): delete the diagram selection; onOpenSubsystem(el) */
-export function createProperties({ title, body, store, onDelete, onOpenSubsystem }) {
+/** onDelete(): delete the diagram selection; onOpenSubsystem(el); onMakeCopy(el): editable copy of a library subsystem */
+export function createProperties({ title, body, store, onDelete, onOpenSubsystem, onMakeCopy }) {
   let current = { comps: new Set(), conn: null };
 
   const field = (label, control) => h('div', { class: 'field' }, h('span', null, label), control);
@@ -67,7 +67,8 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
     const nodes = [
       field('Name', nameInput),
       h('div', { class: 'type' }, `${app?.name || type} · ${type}${/^[CQS]$/.test(iface?.cqs) ? ` · ${iface.cqs}-type` : ''}`),
-      el.tagName === 'system' && !lib && !external && h('button', { onClick: () => onOpenSubsystem(el) }, 'Open subsystem'),
+      el.tagName === 'system' && (lib || !external) && h('button', { 'data-keep': '', onClick: () => onOpenSubsystem(el) }, lib ? 'Open (read-only)' : 'Open subsystem'),
+      lib && !m.libraryView && h('button', { 'data-keep': '', title: 'Copy its contents into this model, to edit them. The copy no longer follows the library.', onClick: () => onMakeCopy(el) }, 'Make editable copy'),
       // Linked subsystems (HopsanGUI library subsystems): contents come from the library, parameters from here
       lib && h('p', { class: 'hint' }, `From the library "${lib.library}" (${lib.hmf}). Its contents are read from the library; set its parameters here.`),
       !lib && external && h('p', { class: 'hint warn' }, `Linked to ${external}${el.getAttribute('subtypename') ? ` (${el.getAttribute('subtypename')})` : ''}. Load the library it comes from to simulate it.`),
@@ -164,6 +165,12 @@ export function createProperties({ title, body, store, onDelete, onOpenSubsystem
       nodes = [ h('p', { class: 'hint' }, 'R rotate · F flip · Del delete · Ctrl+D duplicate') ];
     } else nodes = modelView();
     body.replaceChildren(...[ nodes ].flat(Infinity).filter(Boolean));
+    // Inside a library subsystem everything is read-only, except opening subsystems further in
+    const view = store.model.libraryView;
+    if (view) {
+      for (const c of body.querySelectorAll('input, textarea, select, button:not([data-keep])')) c.disabled = true;
+      body.prepend(h('p', { class: 'hint' }, `Read-only: part of the library subsystem "${view.getAttribute('name')}" (${view.__library.library}).`));
+    }
   }
 
   return { render };

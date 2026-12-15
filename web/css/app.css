@@ -63,9 +63,15 @@ input.invalid { border-color: var(--danger); background: #fff3f2; }
 .check { display: flex; gap: 4px; align-items: center; color: var(--muted); }
 .breadcrumb { margin-left: 12px; color: var(--muted); display: flex; gap: 4px; align-items: center; }
 .breadcrumb a { color: var(--accent); cursor: pointer; }
+.library-banner { display: flex; gap: 10px; align-items: center; flex: none; padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid #e3c48a; background: #fff7e6; color: #7a4a00; }
+.library-banner[hidden] { display: none; }
+.library-banner span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .view { flex: 1; min-height: 120px; position: relative; background: var(--panel); }
-#diagram { width: 100%; height: 100%; display: block; outline: none; cursor: default; touch-action: none;
+#view-diagram { display: flex; flex-direction: column; }
+#view-diagram[hidden] { display: none; }
+#diagram { width: 100%; flex: 1; min-height: 0; display: block; outline: none; cursor: default; touch-action: none;
   background-color: #fff;
   background-image: radial-gradient(circle, #dde1e7 1px, transparent 1px); }
 #diagram.panning { cursor: grabbing; }

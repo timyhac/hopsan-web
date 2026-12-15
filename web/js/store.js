@@ -6,7 +6,7 @@
 //   'results' new simulation results (or null)
 //   'runs'    runs imported, removed or overlay changed
 import { HopsanModel } from './model.js';
-import { engineXml } from './userlib.js';
+import { engineXml, isLinked } from './userlib.js';
 
 export const storage = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -90,7 +90,7 @@ class Store {
     const m = new HopsanModel(s.xml);
     for (const name of s.path.slice(1)) {
       const sub = m.find(name);
-      if (!sub) break;
+      if (!sub || isLinked(this.appearance, sub)) break;   // library subsystems are opened from their library
       m.enter(sub);
     }
     this.model = m;

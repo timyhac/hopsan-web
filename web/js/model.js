@@ -60,6 +60,8 @@ export class HopsanModel {
   set name(v) { this.root.setAttribute('name', v); }
 
   enter(subsystemEl) { this.path.push(subsystemEl); }
+  /** The library subsystem being looked at (userlib.libraryView), when the view is inside one: read-only */
+  get libraryView() { return this.path.find(e => e.__library) || null; }
   goUp(level) { this.path.length = Math.max(1, level + 1); }
 
   // ---------- simulation settings (top-level system) ----------

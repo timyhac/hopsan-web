@@ -39,6 +39,8 @@ built. Rebuild them only after changing `hopsan-src/` or `wasm/`.
   loads a library `.zip` or folder, and the browser keeps it for later visits. As in HopsanGUI, a
   library subsystem placed in a model is linked, not copied. The model stores its subtype,
   `external_path` and parameter values, and the engine reads the contents from the library.
+  Opening one shows its contents read-only. *Make editable copy* (HopsanGUI's *Load As Internal
+  System*) puts its contents into the model, to edit; the copy no longer follows the library.
 - Models that read data files (CSV lookup tables, NumHop scripts): open them together with the
   `.hmf` (multi-select in *Open…*). For the bundled examples, these files are supplied automatically.
 - The current model and plot setup are autosaved in the browser.
@@ -154,7 +156,6 @@ says so in *Messages*.
   multithreaded simulation.
 - Subsystems stored as separate `.hmf` files (`external_path`) load only from a loaded library, matched
   by subtype as HopsanGUI does. Other external files can't be read: the browser has no folder to look in.
-- Linked library subsystems can't be opened in the diagram (HopsanGUI locks them too).
 - About 1.5% of ports (ones Hopsan auto-places because the appearance file doesn't position them)
   are drawn at slightly different positions than in HopsanGUI. Connections still attach correctly.
 - No HCOM scripting. Optimization uses the same Ops library through a dialog instead.

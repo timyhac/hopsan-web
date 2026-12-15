@@ -16,7 +16,7 @@ import { loadUnits } from './units.js';
 import { createMenus, menu } from './panels/menus.js';
 import { createAnalysis } from './panels/analysis.js';
 import { importHpf, importSsv } from './params.js';
-import { unzip, parseLibraries, appearanceFor, missingLinks, librarySaves } from './userlib.js';
+import { unzip, parseLibraries, appearanceFor, missingLinks, librarySaves, linkedComponent, libraryView, embeddedCopy } from './userlib.js';
 
 const PLOT_KEY = 'hopsan-web:plots';
 const DEFAULT_EXAMPLE = 'models/Position Servo.hmf';
@@ -49,7 +49,7 @@ async function boot() {
     hooks: {
       before: label => store.checkpoint(label), after: () => store.committed(),
       select: sel => properties.render(sel),
-      enter: el => store.navigate(m => m.enter(el)),
+      enter: openSubsystem,
       portClick: variables.showPortMenu, hidePopup: variables.hideMenu,
       message: (type, text) => messages.add([ { type, text } ], true),
     },
@@ -57,7 +57,8 @@ async function boot() {
   properties = createProperties({
     title: $('props-title'), body: $('props'), store,
     onDelete: () => diagram.deleteSelection(),
-    onOpenSubsystem: el => store.navigate(m => m.enter(el)),
+    onOpenSubsystem: openSubsystem,
+    onMakeCopy: makeEditableCopy,
   });
   menus = createMenus({ store, getDiagram: () => diagram, messages, analysis: () => analysis });
   library = createLibrary({
@@ -84,6 +85,7 @@ async function boot() {
 store.on('model', ({ fit, opened, keepPlots }) => {
   if (opened && !keepPlots) plots.clear();
   if (opened) warnMissingLibraries();
+  renderLibraryBanner();   // before fitting: it takes room from the diagram
   diagram.setModel(store.model, { fit });
   renderSimSettings();
   renderBreadcrumb();
@@ -216,6 +218,9 @@ function removeLibrary(name, { quiet = false } = {}) {
     if (store.appearance[key]?.linked === c) delete store.appearance[key];
   }
   sim.removeFiles([ ...pkg.files.keys() ]);
+  // Looking inside one of its subsystems: back out to the model
+  const at = store.model?.path.findIndex(e => pkg.libraries.some(l => l.components.includes(e.__library))) ?? -1;
+  if (at > 0) store.navigate(m => m.goUp(at - 1));
   libraries.delete(name);
   librarySaves.remove(name);
   if (!quiet) { messages.info(`Unloaded ${name}.`); refreshLibraries(); }
@@ -239,6 +244,38 @@ async function loadLibraryFolder(files) {
   const name = (files[0].webkitRelativePath || files[0].name).split('/')[0];
   const map = new Map(await Promise.all(files.map(async f => [ f.webkitRelativePath || f.name, new Uint8Array(await f.arrayBuffer()) ])));
   await addLibrary(name, map);
+}
+/** Open a subsystem; a library subsystem opens read-only, from its library (as HopsanGUI) */
+function openSubsystem(el) {
+  const lib = linkedComponent(store.appearance, el);
+  if (lib) store.navigate(m => m.enter(libraryView(m, lib, el)));
+  else if (el.hasAttribute('external_path')) messages.add([ { type: 'warning', text: `${el.getAttribute('name')} is linked to ${el.getAttribute('external_path')}. Load the library it comes from to open it.` } ], true);
+  else store.navigate(m => m.enter(el));
+}
+/** HopsanGUI's "Load As Internal System": put an editable copy of a library subsystem in the model */
+function makeEditableCopy(instance) {
+  const lib = linkedComponent(store.appearance, instance);
+  if (!lib) return;
+  let copy;
+  store.edit(m => {
+    copy = embeddedCopy(m, lib, instance);
+    instance.replaceWith(copy);
+    // Looking at it: keep looking, now at the editable copy
+    const at = m.path.findIndex(e => e.__instance === instance);
+    if (at > 0) { m.path.length = at; m.enter(copy); }
+  }, 'Make editable copy');
+  store.emit('model', { fit: false });
+  const nested = [ ...copy.querySelectorAll('system') ].filter(s => linkedComponent(store.appearance, s)).length;
+  messages.info(`${copy.getAttribute('name')} is now an editable copy in this model. It no longer follows "${lib.library}"${nested ? `; the ${nested} library subsystem${nested > 1 ? 's' : ''} inside it still do` : ''}.`);
+}
+function renderLibraryBanner() {
+  const view = store.model.libraryView;
+  $('library-banner').hidden = !view;
+  if (view) {
+    $('library-banner').replaceChildren(
+      h('span', null, `Library subsystem "${view.getAttribute('name')}" from "${view.__library.library}" (read-only)`),
+      h('button', { onClick: () => makeEditableCopy(view.__instance) }, 'Make editable copy'));
+  }
 }
 function warnMissingLibraries() {
   const missing = missingLinks(store.model, store.appearance);

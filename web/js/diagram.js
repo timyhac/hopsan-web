@@ -1,7 +1,7 @@
 // SVG schematic editor for a HopsanModel, drawing components with Hopsan's own icons and
 // port placement (from the component appearance XML files).
 import { embeddedAppearance, appearanceOf, appearanceKey } from './model.js';
-import { isLinked } from './userlib.js';
+import { embeddedIcon } from './userlib.js';
 import * as editing from './editing.js';
 
 const CLIP_KEY = 'hopsan-web:clipboard';
@@ -68,7 +68,8 @@ export class Diagram {
     }
     const app = (tag === 'systemport' ? null : appearanceOf(this.appearance, compEl)) || this.appearance.MissingComponent;
     const pick = a => a.icons.user || a.icons.iso || Object.values(a.icons)[0];
-    const icon = pick(app) || pick(this.appearance.MissingComponent);
+    // An editable copy of a library subsystem carries its library icon in the model
+    const icon = (tag === 'system' && !app.linked && embeddedIcon(compEl)) || pick(app) || pick(this.appearance.MissingComponent);
     const w = icon.w * (icon.scale || 1), h = icon.h * (icon.scale || 1);
     const iface = this.ifaces[type];
     let ports;
@@ -281,6 +282,13 @@ export class Diagram {
   }
 
   // ---------------- editing ----------------
+  /** Editing is off inside a library subsystem (HopsanGUI: "External Subsystem (editing disabled)") */
+  editable() {
+    if (!this.model.libraryView) return true;
+    this.hooks.message?.('info', 'This library subsystem is read-only. Make an editable copy to change it.');
+    return false;
+  }
+
   change(label, fn) {
     this.hooks.before(label);
     fn();
@@ -288,6 +296,7 @@ export class Diagram {
   }
 
   addComponent(type, displayName, clientX, clientY, subtype) {
+    if (!this.editable()) return;
     const iface = this.ifaces[type];
     const linked = this.appearance[appearanceKey(type, subtype)]?.linked;   // a library subsystem
     if (!iface && !linked) return;
@@ -306,6 +315,7 @@ export class Diagram {
   }
 
   deleteSelection() {
+    if (!this.editable()) return;
     if (!this.sel.comps.size && !this.sel.conn) return;
     this.change('Delete', () => {
       for (const c of this.sel.comps) {
@@ -319,6 +329,7 @@ export class Diagram {
   }
 
   transformSelection(label, fn) {
+    if (!this.editable()) return;
     if (!this.sel.comps.size) return;
     this.change(label, () => {
       for (const c of this.sel.comps) { fn(c, this.model.pose(c)); this.detachWires(c); }
@@ -338,6 +349,7 @@ export class Diagram {
     this.deleteSelection();
   }
   paste(dx = 30, dy = 30) {
+    if (!this.editable()) return;
     const xml = clipboard.get();
     if (!xml) return;
     let added = [];
@@ -354,6 +366,7 @@ export class Diagram {
   // ---- arranging ----
   /** Run an editing operation on the selection as one undoable step */
   editSelection(label, fn, min = 1) {
+    if (!this.editable()) return;
     const sel = [ ...this.sel.comps ];
     if (sel.length < min) { this.hooks.message?.('info', `${label}: select at least ${min} components.`); return; }
     this.change(label, () => {
@@ -365,6 +378,7 @@ export class Diagram {
   align(axis) { this.editSelection(axis === 'x' ? 'Align vertically' : 'Align horizontally', s => editing.align(this.model, s, axis), 2); }
   distribute(axis) { this.editSelection(`Distribute ${axis === 'x' ? 'horizontally' : 'vertically'}`, s => editing.distribute(this.model, s, axis), 3); }
   groupSelection() {
+    if (!this.editable()) return;
     const comps = [ ...this.sel.comps ].filter(c => c.tagName !== 'textboxwidget' && c.tagName !== 'systemport');
     if (!comps.length) { this.hooks.message?.('info', 'Group into subsystem: select the components to group.'); return; }
     const problem = editing.groupingProblem(this.model, comps, this.ifaces);
@@ -381,6 +395,7 @@ export class Diagram {
     return this.toScene({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
   }
   addTextBox() {
+    if (!this.editable()) return;
     const p = this.viewCenter();
     let tb;
     this.change('Add text box', () => { tb = editing.addTextBox(this.model, p.x - 60, p.y - 15, 'Text'); });
@@ -388,6 +403,7 @@ export class Diagram {
     this.select([ tb ]);
   }
   addSystemPort() {
+    if (!this.editable()) return;
     if (this.model.system === this.model.root) {
       this.hooks.message?.('info', 'System ports belong to subsystems: open a subsystem first (or group components into one).');
       return;
@@ -418,6 +434,7 @@ export class Diagram {
   }
 
   connect(from, to) {
+    if (!this.editable()) return;
     if (from.compEl === to.compEl && from.port === to.port) return;
     const na = from.port.nodeType, nb = to.port.nodeType;
     if (na && nb && na !== nb) {
@@ -524,7 +541,7 @@ export class Diagram {
         this.applyView();
       } else if (drag.kind === 'move') {
         const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
-        if (!drag.moved && Math.hypot(dx, dy) * this.view.k < 3) return;
+        if (this.model.libraryView || (!drag.moved && Math.hypot(dx, dy) * this.view.k < 3)) return;
         if (!drag.moved) { this.hooks.before('Move'); drag.moved = true; for (const [ c ] of drag.orig) this.detachWires(c); }
         for (const [ c, p ] of drag.orig) {
           this.model.setPose(c, { x: p.x + dx, y: p.y + dy });
@@ -532,6 +549,7 @@ export class Diagram {
         }
         this.renderWires();
       } else if (drag.kind === 'wire') {
+        if (this.model.libraryView) return;   // read-only: a port click still lists its variables
         drag.moved = true;
         const target = this.nearestPort(pt, drag.from);
         const end = target ? target.pos : { ...pt, dx: 0, dy: 0 };
@@ -581,8 +599,8 @@ export class Diagram {
       // Pointer capture retargets dblclick to the <svg>, so look up what is under the pointer
       const hit = document.elementFromPoint?.(ev.clientX, ev.clientY) || ev.target;
       const compG = hit.closest?.('.comp');
-      // Linked library subsystems are opened in their library, not in the model (as HopsanGUI)
-      if (compG && compG.__comp.tagName === 'system' && !isLinked(this.appearance, compG.__comp)) this.hooks.enter(compG.__comp);
+      // (library subsystems open read-only, from their library: see app.js openSubsystem)
+      if (compG && compG.__comp.tagName === 'system') this.hooks.enter(compG.__comp);
     });
 
     svg.addEventListener('wheel', ev => {
