@@ -34,6 +34,45 @@ class FakeWorker {
   }
 }
 
+// ---- user libraries: the test library, and an in-memory IndexedDB holding one saved in an "earlier visit" ----
+const sysport = (name, x) => `<systemport name="${name}" typename="HopsanGUIContainerPort" cqstype="hasNoCqsType"><hopsangui><pose x="${x}" y="0" a="0" flipped="false"/></hopsangui></systemport>`;
+// One subsystem: a laminar orifice whose Kc is the subsystem's parameter "Kc"
+const LIBRARY = {
+  'TestLib/TestLib.xml': `<hopsancomponentlibrary version="0.2"><id>test-lib</id><name>Test Library</name><componentxml>parts/Restrictor.xml</componentxml></hopsancomponentlibrary>`,
+  'TestLib/parts/Restrictor.xml': `<hopsanobjectappearance version="0.3"><modelobject typename="Subsystem" displayname="Restrictor" subtypename="TestRestrictor" hmffile="Restrictor.hmf">
+    <icons><icon path="Restrictor.svg" type="user" scale="1" iconrotation="ON"/></icons>
+    <ports><port name="In" x="0" y="0.5" a="180"/><port name="Out" x="1" y="0.5" a="0"/></ports></modelobject></hopsanobjectappearance>`,
+  'TestLib/parts/Restrictor.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#ddd"/></svg>',
+  'TestLib/parts/Restrictor.hmf': `<?xml version="1.0"?><hopsanmodelfile hmfversion="0.4" hopsanguiversion="2.23.1" hopsancoreversion="2.23.1">
+    <requirements><componentlibrary>HopsanDefaultComponentLibrary</componentlibrary></requirements>
+    <system name="Restrictor" typename="Subsystem" cqstype="Q" subtypename="">
+      <simulationtime start="0" stop="1" timestep="0.001" inherit_timestep="true"/>
+      <parameters><parameter name="Kc" value="1e-11" type="double" unit="m^5/Ns"/></parameters>
+      <objects>${sysport('In', 0)}${sysport('Out', 200)}
+        <component name="Orifice" typename="HydraulicLaminarOrifice"><parameters><parameter name="Kc#Value" value="Kc" type="double"/></parameters></component>
+      </objects>
+      <connections><connect startcomponent="In" startport="In" endcomponent="Orifice" endport="P1"/><connect startcomponent="Orifice" startport="P2" endcomponent="Out" endport="Out"/></connections>
+    </system></hopsanmodelfile>`,
+};
+const savedDb = new Map([ [ 'Saved.zip', { name: 'Saved.zip', files: new Map(Object.entries(LIBRARY).map(([ p, t ]) => [
+  p.replace('TestLib/', 'Saved/'), new TextEncoder().encode(t.replace('TestRestrictor', 'SavedRestrictor').replace('displayname="Restrictor"', 'displayname="Saved restrictor"')) ])) } ] ]);
+const later = (req, result) => { req.result = result; setTimeout(() => req.onsuccess?.()); return req; };
+const indexedDB = {
+  open: () => later({}, {
+    close() {}, createObjectStore() {},
+    transaction() {
+      const t = {}, objects = {
+        getAll: () => later({}, [ ...savedDb.values() ]),
+        put: pkg => { savedDb.set(pkg.name, pkg); return later({}, pkg.name); },
+        ['del' + 'ete']: name => { savedDb['del' + 'ete'](name); return later({}); },
+      };
+      t.objectStore = () => objects;
+      setTimeout(() => setTimeout(() => t.oncomplete?.()));
+      return t;
+    },
+  }),
+};
+
 const noopCtx = new Proxy({}, { get: (_, k) => k === 'measureText' ? () => ({ width: 10 }) : () => {}, set: () => true });
 w.HTMLCanvasElement.prototype.getContext = () => noopCtx;
 w.SVGElement.prototype.getBBox = () => ({ x: 2400, y: 2400, width: 50, height: 50 });
@@ -41,7 +80,7 @@ w.Element.prototype.setPointerCapture = () => {};
 Object.assign(globalThis, {
   window: w, document: w.document, DOMParser: w.DOMParser, XMLSerializer: w.XMLSerializer, Node: w.Node,
   localStorage: w.localStorage, innerWidth: w.innerWidth, Worker: FakeWorker, requestAnimationFrame: f => setTimeout(f, 0),
-  ResizeObserver: class { observe() {} }, confirm: () => true, prompt: () => null,
+  ResizeObserver: class { observe() {} }, indexedDB, confirm: () => true, prompt: () => null,
   fetch: async url => {
     const file = new URL(decodeURIComponent(new URL(url, 'http://localhost/').pathname.slice(1)), web);
     const body = readFileSync(file);
@@ -189,25 +228,11 @@ function zip(entries) {
   end.writeUInt32LE(size, 12); end.writeUInt32LE(offset, 16);
   return Buffer.concat([ ...local, ...central, end ]);
 }
-const sysport = (name, x) => `<systemport name="${name}" typename="HopsanGUIContainerPort" cqstype="hasNoCqsType"><hopsangui><pose x="${x}" y="0" a="0" flipped="false"/></hopsangui></systemport>`;
-// One subsystem: a laminar orifice whose Kc is the subsystem's parameter "Kc"
-const LIBRARY = {
-  'TestLib/TestLib.xml': `<hopsancomponentlibrary version="0.2"><id>test-lib</id><name>Test Library</name><componentxml>parts/Restrictor.xml</componentxml></hopsancomponentlibrary>`,
-  'TestLib/parts/Restrictor.xml': `<hopsanobjectappearance version="0.3"><modelobject typename="Subsystem" displayname="Restrictor" subtypename="TestRestrictor" hmffile="Restrictor.hmf">
-    <icons><icon path="Restrictor.svg" type="user" scale="1" iconrotation="ON"/></icons>
-    <ports><port name="In" x="0" y="0.5" a="180"/><port name="Out" x="1" y="0.5" a="0"/></ports></modelobject></hopsanobjectappearance>`,
-  'TestLib/parts/Restrictor.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#ddd"/></svg>',
-  'TestLib/parts/Restrictor.hmf': `<?xml version="1.0"?><hopsanmodelfile hmfversion="0.4" hopsanguiversion="2.23.1" hopsancoreversion="2.23.1">
-    <requirements><componentlibrary>HopsanDefaultComponentLibrary</componentlibrary></requirements>
-    <system name="Restrictor" typename="Subsystem" cqstype="Q" subtypename="">
-      <simulationtime start="0" stop="1" timestep="0.001" inherit_timestep="true"/>
-      <parameters><parameter name="Kc" value="1e-11" type="double" unit="m^5/Ns"/></parameters>
-      <objects>${sysport('In', 0)}${sysport('Out', 200)}
-        <component name="Orifice" typename="HydraulicLaminarOrifice"><parameters><parameter name="Kc#Value" value="Kc" type="double"/></parameters></component>
-      </objects>
-      <connections><connect startcomponent="In" startport="In" endcomponent="Orifice" endport="P1"/><connect startcomponent="Orifice" startport="P2" endcomponent="Out" endport="Out"/></connections>
-    </system></hopsanmodelfile>`,
-};
+test('libraries saved in an earlier visit load at boot', () => {
+  const item = $$('.lib-item').find(i => i.textContent === 'Saved restrictor');
+  assert.ok(item, 'saved library listed');
+  assert.equal(item.closest('details').querySelector('summary').textContent, 'Test Library');
+});
 
 test('a library of subsystems loads from a .zip, links into models and simulates', async () => {
   click($('btn-new'));
@@ -215,6 +240,7 @@ test('a library of subsystems loads from a .zip, links into models and simulates
   Object.defineProperty($('file-open'), 'files', { value: [ libFile ], configurable: true });
   $('file-open').dispatchEvent(new w.Event('change'));
   await until(() => $$('.lib-item').some(i => i.textContent === 'Restrictor'));
+  assert.ok(savedDb.has('TestLib.zip'), 'saved for the next visit');
   const item = $$('.lib-item').find(i => i.textContent === 'Restrictor');
   assert.match(item.querySelector('img').src, /^data:image\/svg\+xml;base64,/);
   assert.equal(item.closest('details').querySelector('summary').textContent, 'Test Library');
@@ -260,6 +286,7 @@ test('a model whose library is unloaded warns, and simulates again once it is re
   click($('btn-libraries'));
   click($$('.popup.menu .item').find(i => i.textContent.includes('Unload TestLib.zip')));
   assert.ok(!$$('.lib-item').some(i => i.textContent === 'Restrictor'));
+  await until(() => !savedDb.has('TestLib.zip'));   // forgotten for the next visit
   assert.ok(comp('Restrictor').querySelectorAll('.port').length >= 2, 'ports of connections still drawn');
 
   store.open(new (await import('../web/js/model.js')).HopsanModel(xml));
